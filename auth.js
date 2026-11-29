@@ -23,6 +23,17 @@ export function isPasswordRecovery() {
   return !!recovery && recovery.expires > Date.now();
 }
 export function authErrorMessage(error) {
+  if (error?.code === 'over_email_send_rate_limit') {
+    // Supabase uses the same code for the per-address cooldown and project quota.
+    // Extract only the bounded wait time; never display raw provider error text.
+    const match =
+      /^For security purposes, you can only request this after (\d{1,4}) seconds?\.?$/i.exec(
+        error.message || '',
+      );
+    const seconds = Number(match?.[1]);
+    if (seconds >= 1 && seconds <= 3600)
+      return `Un e-mail vient d’être demandé pour cette adresse. Vérifiez votre boîte mail et vos courriers indésirables. Attendez ${seconds} seconde${seconds > 1 ? 's' : ''} avant de demander un nouveau lien.`;
+  }
   const messages = {
     invalid_credentials: 'Adresse e-mail ou mot de passe incorrect.',
     email_not_confirmed:
@@ -32,7 +43,7 @@ export function authErrorMessage(error) {
     weak_password: 'Choisissez un mot de passe plus long et difficile à deviner.',
     same_password: 'Choisissez un mot de passe différent du précédent.',
     over_email_send_rate_limit:
-      'Trop de demandes d’e-mail. Patientez quelques minutes avant de réessayer.',
+      'L’envoi d’e-mails est temporairement limité. Vérifiez votre boîte mail et vos courriers indésirables avant de réessayer plus tard.',
     over_request_rate_limit: 'Trop de tentatives. Patientez quelques minutes avant de réessayer.',
     email_address_invalid: 'Vérifiez votre adresse e-mail.',
     email_address_not_authorized:

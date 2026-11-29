@@ -71,15 +71,15 @@ export function mountEmailForm(onSignedIn) {
         );
         signedIn = !!result.session;
         status.textContent =
-          'Si cette adresse peut être inscrite, un lien de confirmation va vous parvenir. Ouvrez-le dans ce même navigateur. Si vous avez déjà un compte, connectez-vous ou utilisez « Mot de passe oublié ». ';
+          'Vérifiez votre boîte mail et vos courriers indésirables. Si cette adresse peut être inscrite, vous recevrez un lien pour activer votre compte. Ouvrez-le dans ce même navigateur : inutile de refaire l’inscription. Si vous avez déjà un compte, revenez à la connexion.';
       } else if (mode === 'forgot') {
         await requestPasswordReset(fields.email.value);
         status.textContent =
-          'Si un compte correspond à cette adresse, un lien va vous parvenir. Ouvrez-le dans ce même navigateur pour choisir votre mot de passe.';
+          'Si un compte correspond à cette adresse, un lien va vous parvenir. Vérifiez votre boîte mail et vos courriers indésirables, puis ouvrez le lien dans ce même navigateur pour choisir votre mot de passe.';
       } else if (mode === 'resend') {
         await resendConfirmation(fields.email.value);
         status.textContent =
-          'Si cette adresse attend une confirmation, un nouveau lien va vous parvenir. Ouvrez-le dans ce même navigateur.';
+          'Si cette adresse attend une confirmation, un nouveau lien va vous parvenir. Vérifiez votre boîte mail et vos courriers indésirables, puis ouvrez le lien dans ce même navigateur.';
       } else if (mode === 'reset') {
         await updateRecoveredPassword(fields.password.value);
         signedIn = true;

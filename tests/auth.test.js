@@ -237,6 +237,42 @@ test('reset server errors are not reported as an Internet failure', async () => 
     /Trop de tentatives/,
   );
 });
+test('email cooldowns show the server wait time without confusing them with project quotas', async () => {
+  const f = fixture({
+    error: {
+      code: 'over_email_send_rate_limit',
+      status: 429,
+      message: 'For security purposes, you can only request this after 22 seconds.',
+    },
+  });
+  await f.api.initializeAuth(() => {});
+  await assert.rejects(
+    f.api.registerWithEmail('Alice', 'alice@example.test', 'local test phrase'),
+    (error) => {
+      assert.match(error.message, /Attendez 22 secondes/);
+      assert.match(error.message, /boîte mail et vos courriers indésirables/);
+      assert.doesNotMatch(error.message, /Trop de demandes|For security purposes/);
+      return true;
+    },
+  );
+  assert.match(
+    f.api.authErrorMessage({
+      code: 'over_email_send_rate_limit',
+      message: 'For security purposes, you can only request this after 1 seconds.',
+    }),
+    /Attendez 1 seconde avant/,
+  );
+  for (const message of [
+    'email rate limit exceeded',
+    'For security purposes, you can only request this after 0 seconds.',
+    'For security purposes, you can only request this after 9999 seconds.',
+    'For security purposes, you can only request this after 22 seconds. private SMTP details',
+  ]) {
+    const text = f.api.authErrorMessage({ code: 'over_email_send_rate_limit', message });
+    assert.match(text, /temporairement limité/);
+    assert.doesNotMatch(text, /Attendez|SMTP|private|minutes/);
+  }
+});
 test('logout clears recovery state and short passwords never reach Supabase', async () => {
   const f = fixture({ event: 'PASSWORD_RECOVERY' });
   await f.api.initializeAuth(() => {});
@@ -319,6 +355,8 @@ test('forms submit each flow, preserve non-secret fields on failure and erase pa
     if (['signup', 'forgot', 'resend'].includes(mode)) {
       assert.equal(f.status.hidden, false);
       assert.match(f.status.textContent, /Si /);
+      assert.match(f.status.textContent, /courriers indésirables/);
+      if (mode === 'signup') assert.match(f.status.textContent, /inutile de refaire l’inscription/);
       assert.equal(f.completed(), null);
     } else assert.notEqual(f.completed(), null);
   }

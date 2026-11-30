@@ -13,7 +13,12 @@ function fixture({ failSend = false } = {}) {
     badges = [],
     focus = [],
     nodes = {},
-    document = { hidden: false, activeElement: null, querySelectorAll: () => [] };
+    document = {
+      hidden: false,
+      activeElement: null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+    };
   const textarea = {
     value: 'Bonjour Alice',
     disabled: false,
@@ -137,6 +142,69 @@ test('refreshing unread messages updates the app badge and reading them clears i
   f.api.setMessagingAccount(null, {});
   assert.equal(f.badges.at(-1), 0);
 });
+
+for (const remaining of [0, 2]) {
+  test(`reading a conversation updates the badge to ${remaining} remaining unread messages`, async () => {
+    const f = fixture();
+    let read = false;
+    f.api.setPages(async () => [
+      { id: 'test', peer: { name: 'Alice' }, unread: read ? 0 : 3, updated: Date.now() },
+      { id: 'other', peer: { name: 'Bob' }, unread: remaining, updated: Date.now() },
+    ]);
+    f.api.setRequest(async (path, options) => {
+      if (path.endsWith('/read')) {
+        assert.equal(options.body.through, 4);
+        read = true;
+        return { ok: true };
+      }
+      return {
+        peer: { name: 'Alice' },
+        messages: [{ seq: 4, mine: false, body: 'Bonjour', created: Date.now() }],
+      };
+    });
+    await f.api.refreshInbox();
+    assert.equal(f.badges.at(-1), 3 + remaining);
+    await f.api.loadThread();
+    assert.equal(read, true);
+    assert.equal(f.badges.at(-1), remaining);
+  });
+}
+
+for (const reason of ['hidden', 'failed']) {
+  test(`a ${reason} read is retried even when no newer message arrives`, async () => {
+    const f = fixture();
+    let fetched = false,
+      read = false,
+      attempts = 0;
+    f.api.setPages(async () => [
+      { id: 'test', peer: { name: 'Alice' }, unread: read ? 0 : 1, updated: Date.now() },
+    ]);
+    f.api.setRequest(async (path) => {
+      if (path.endsWith('/read')) {
+        attempts++;
+        if (reason === 'failed' && attempts === 1) throw Error('Offline');
+        read = true;
+        return { ok: true };
+      }
+      const messages = fetched
+        ? []
+        : [{ seq: 2, mine: false, body: 'Bonjour', created: Date.now() }];
+      fetched = true;
+      return { peer: { name: 'Alice' }, messages };
+    });
+    await f.api.refreshInbox();
+    f.document.hidden = reason === 'hidden';
+    await f.api.loadThread();
+    assert.equal(read, false);
+    assert.equal(f.badges.at(-1), 1);
+    f.document.hidden = false;
+    await f.api.loadThread();
+    assert.equal(read, true);
+    assert.equal(f.badges.at(-1), 0);
+    await f.api.loadThread();
+    assert.equal(attempts, reason === 'failed' ? 2 : 1);
+  });
+}
 
 test('French searches match accents, ligatures, case and extra spaces', () => {
   for (const [name, query] of [

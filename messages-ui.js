@@ -26,6 +26,7 @@ let viewer = null,
   busy = false,
   polling = false,
   pollCursor = 0,
+  readThrough = 0,
   inboxRequest = 0;
 let inboxLoaded = false;
 const $ = (s) => root?.querySelector(s);
@@ -111,6 +112,7 @@ export function unmountMessages() {
   busy = false;
   polling = false;
   pollCursor = 0;
+  readThrough = 0;
 }
 export function mountMessages(element) {
   unmountMessages();
@@ -201,12 +203,18 @@ async function loadThread(initial = false, postId = null) {
     }
     renderFeed(initial);
     status('');
-    if (!document.hidden && data.messages.length) {
+    // Keep the displayed cursor pending until the server acknowledges it. A
+    // hidden tab or a failed read request must not require another new message.
+    if (!document.hidden && pollCursor > readThrough) {
+      const through = pollCursor;
       await request('conversations/' + id + '/read', {
         method: 'POST',
-        body: { through: data.messages.at(-1).seq },
+        body: { through },
       });
-      if (serial === epoch) await refreshInbox();
+      if (serial === epoch) {
+        readThrough = through;
+        await refreshInbox();
+      }
     }
   } catch (error) {
     if (serial === epoch) status(error.message);
@@ -359,6 +367,12 @@ async function onSubmit(e) {
 setInterval(() => {
   if (viewer && !root && !document.hidden && navigator.onLine) refreshInbox();
 }, 15000);
+
+document.addEventListener('visibilitychange', () => {
+  if (!viewer || document.hidden || !navigator.onLine) return;
+  refreshInbox();
+  if (root && activeId && !busy) loadThread();
+});
 
 if ('serviceWorker' in navigator)
   navigator.serviceWorker.addEventListener('message', (event) => {

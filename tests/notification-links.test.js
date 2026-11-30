@@ -1,3 +1,4 @@
+import { isExpired, expiryTime } from '../post-expiry.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -26,6 +27,10 @@ function fixture({
     calls = [];
   const location = { hash: target };
   const context = {
+    isExpired,
+    expiryTime,
+    scheduleTripExpiry() {},
+    document: { querySelectorAll: () => [] },
     URLSearchParams,
     Date,
     location,

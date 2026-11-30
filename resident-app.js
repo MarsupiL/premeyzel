@@ -1,3 +1,4 @@
+import { isExpired, expiryTime } from './post-expiry.js';
 import { escapeHTML as esc } from './html.js';
 import { normalizeSearch } from './search.js';
 import {
@@ -190,7 +191,26 @@ function updateTripResults() {
     ? `<div class="notice warning" role="alert"><span>${esc(loadError)}</span><button class="btn secondary" data-action="refresh">Réessayer</button></div>`
     : tripResults(...currentTripView());
 }
+function removeExpiredPosts() {
+  const expired = [...events, ...ads, ...trips, ...filteredTrips].filter((p) => isExpired(p));
+  for (const post of expired) {
+    for (const button of document.querySelectorAll(`[data-action="detail"][data-id="${post.id}"]`))
+      button.closest('.card, .ride-card, .activity-row')?.remove();
+  }
+  const before = events.length + ads.length + trips.length + filteredTrips.length;
+  events = events.filter((p) => !isExpired(p));
+  ads = ads.filter((p) => !isExpired(p));
+  trips = trips.filter((p) => !isExpired(p));
+  filteredTrips = filteredTrips.filter((p) => !isExpired(p));
+  if (openPost && isExpired(openPost)) {
+    closeModal();
+    toast('Cette publication est terminée.');
+  }
+  return before !== events.length + ads.length + trips.length + filteredTrips.length;
+}
+let openPost = null;
 function render() {
+  removeExpiredPosts();
   if (authFormBusy()) return;
   const r = route();
   // Native calendars own their confirmation UI. Replacing or refocusing this
@@ -365,6 +385,7 @@ function closeModal(clearLink = true) {
   }
   draft = null;
   profileDraft = null;
+  openPost = null;
   const d = $('dialog');
   if (d) d.close();
   $('#modal-root').replaceChildren();
@@ -381,6 +402,9 @@ async function detail(id, expectedHash = '') {
     'posts/' + encodeURIComponent(id) + (onDate ? '?date=' + encodeURIComponent(onDate) : ''),
   );
   if (serial !== detailRequest || (expectedHash && location.hash !== expectedHash)) return;
+  if (isExpired(p)) throw new Error('Cette publication est terminée.');
+  openPost = p;
+  scheduleTripExpiry();
   if (expectedHash && p.kind !== 'events') throw new Error('Cet événement n’est plus disponible.');
   if (p.kind === 'trips') {
     modal(
@@ -469,7 +493,7 @@ async function compose(kind, id) {
   const fields =
     kind === 'events'
       ? `${selectField('Type de rendez-vous', 'category', EVENT_CATEGORIES, category)}<div class="form-grid"><label>Date<input type="date" name="date" value="${esc(p.date?.slice(0, 10) || '')}" required></label><label>Heure (facultative)<input type="time" name="eventTime" value="${esc(p.date?.split('T')[1] || '')}"></label><label>Capacité (0 = sans limite)<input type="number" name="capacity" min="0" max="500" value="${p.capacity ?? 0}" required></label></div>`
-      : `<div class="form-grid">${selectField('Catégorie', 'category', AD_CATEGORIES, category)}<label>Prix, budget ou contrepartie (facultatif)<input name="price" value="${esc(p.price || '')}" maxlength="80" placeholder="Gratuit, 15 € / jour, troc…"></label></div>`;
+      : `<div class="form-grid">${selectField('Catégorie', 'category', AD_CATEGORIES, category)}<label>Prix, budget ou contrepartie (facultatif)<input name="price" value="${esc(p.price || '')}" maxlength="80" placeholder="Gratuit, 15 € / jour, troc…"></label><label>Visible jusqu’au (facultatif)<input type="date" name="expiresOn" value="${esc(p.expiresOn || '')}"></label></div><p class="fine">L’annonce sera masquée après cette date, à l’heure de Prémeyzel. Sans date, elle reste visible jusqu’à son retrait.</p>`;
   modal(
     id
       ? 'Modifier la publication'
@@ -528,12 +552,16 @@ function clearSessionUI() {
 }
 function scheduleTripExpiry() {
   clearTimeout(tripExpiryTimer);
-  const next = Math.min(...[...trips, ...filteredTrips].map((trip) => trip.departureAt));
+  const next = Math.min(
+    ...[...events, ...ads, ...trips, ...filteredTrips, ...(openPost ? [openPost] : [])].map(
+      expiryTime,
+    ),
+  );
   if (!Number.isFinite(next)) return;
   tripExpiryTimer = setTimeout(
     () => {
-      trips = trips.filter((trip) => trip.departureAt > Date.now());
-      filteredTrips = filteredTrips.filter((trip) => trip.departureAt > Date.now());
+      removeExpiredPosts();
+      scheduleTripExpiry();
       if (!hasActiveInput()) render();
       refreshData(!hasActiveInput());
     },
@@ -946,7 +974,10 @@ window.addEventListener('online', () => {
   else refreshData(!hasActiveInput());
 });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && route() === 'trajets') refreshData(!hasActiveInput());
+  if (!document.hidden) {
+    if (removeExpiredPosts() && !hasActiveInput()) render();
+    refreshData(!hasActiveInput());
+  }
 });
 window.addEventListener('offline', () => {
   // Do not tear down a map or a GPS watch when mobile reception drops.
@@ -995,6 +1026,7 @@ render();
 if (navigator.onLine) await initializeResidentSession();
 else loading = false;
 setInterval(() => {
+  if (removeExpiredPosts() && !hasActiveInput()) render();
   if (
     !document.querySelector('#email-auth-form') &&
     !document.hidden &&

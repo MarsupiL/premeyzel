@@ -1,3 +1,4 @@
+import { isExpired } from '../post-expiry.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -23,12 +24,14 @@ function fixture() {
   };
   nodes['#trip-date-filter'] = input;
   const document = {
+    querySelectorAll: () => [],
     activeElement: input,
     addEventListener: (name, callback) => {
       handlers[name] = callback;
     },
   };
   const context = vm.createContext({
+    isExpired,
     document,
     $: (selector) => nodes[selector],
     tripResults,
@@ -49,7 +52,7 @@ function fixture() {
     },
   });
   vm.runInContext(
-    "let user={id:'alice'},renderedAccount='alice',trips=[],filteredTrips=[],tripDate='',filteredTripDate='',query='',filter='Tout',loading=false,loadError='';\n" +
+    "let user={id:'alice'},renderedAccount='alice',events=[],ads=[],trips=[],filteredTrips=[],tripDate='',filteredTripDate='',query='',filter='Tout',loading=false,loadError='';\n" +
       source.slice(source.indexOf('function currentTripView('), source.indexOf('function page(')) +
       source.slice(
         source.indexOf("document.addEventListener('change',"),

@@ -1,3 +1,4 @@
+import { isExpired, expiryTime } from '../post-expiry.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,6 +20,9 @@ function fixture() {
   const snapshots = [];
   let timer = null;
   const context = {
+    isExpired,
+    expiryTime,
+    document: { querySelectorAll: () => [] },
     clearTimeout: () => {
       timer = null;
     },
@@ -48,6 +52,10 @@ function fixture() {
   vm.createContext(context);
   vm.runInContext(
     `let user=null,events=[],ads=[],trips=[],tripDate='',filteredTripDate='',filteredTrips=[],tripExpiryTimer=null,members=[],refreshing=null,loading=true,loadError='';const isAdmin=()=>['owner','admin'].includes(user?.role);function render(){snapshot({user,events,ads,trips,members,tripDate,filteredTripDate,filteredTrips});}\n` +
+      source.slice(
+        source.indexOf('function removeExpiredPosts('),
+        source.indexOf('function render()'),
+      ) +
       source.slice(start, end) +
       `\nthis.api={refreshData,clearSessionUI,setDate:(value)=>{tripDate=value;filteredTripDate='';filteredTrips=[];},state:()=>({user,events,ads,trips,members,loading,tripDate,filteredTripDate,filteredTrips,loadError})};`,
     context,
@@ -121,6 +129,9 @@ test('token renewal and repeated same-account sign-in leave active drafts untouc
     to = source.indexOf('\nrender();', from);
   const calls = [];
   const context = {
+    isExpired,
+    expiryTime,
+    document: { querySelectorAll: () => [] },
     clearSessionUI: () => calls.push('clear'),
     render: () => calls.push('render'),
     refreshData: () => calls.push('refresh'),
@@ -147,7 +158,7 @@ test('departure expiry refreshes the shared feed and sign-out cancels the timer'
   f.setPages(async (path) => {
     if (!path.includes('trips')) return [];
     calls++;
-    return calls === 1 ? [{ id: 'trip', departureAt: Date.now() + 1000 }] : [];
+    return calls === 1 ? [{ id: 'trip', kind: 'trips', departureAt: Date.now() + 1000 }] : [];
   });
   await f.api.refreshData();
   assert.equal(f.api.state().trips.length, 1);

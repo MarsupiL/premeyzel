@@ -7,6 +7,7 @@ const FILES = [
   './informations.css',
   './start.js',
   './resident-app.js',
+  './post-expiry.js',
   './trips.js',
   './messages-ui.js',
   './feedback-ui.js',

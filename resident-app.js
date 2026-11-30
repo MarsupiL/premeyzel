@@ -364,7 +364,9 @@ function adminPage() {
 function privacyPage() {
   return `${title('EN CONFIANCE', 'Vos données personnelles', 'Les informations utilisées par l’application.')}<article class="privacy-copy"><p>Consultez la <a href="./confidentialite.html">politique de confidentialité</a> pour connaître les données utilisées, leur visibilité, leur conservation et les modalités de demande de suppression.</p><p>Contact : <a href="mailto:marsupil@gmail.com">marsupil@gmail.com</a>.</p></article>`;
 }
-function modal(heading, content, wide = false) {
+function modal(heading, content, wide = false, post = null) {
+  openPost = post;
+  if (post) scheduleTripExpiry();
   detailRequest++;
   focusBeforeDialog = document.activeElement;
   $('#modal-root').innerHTML =
@@ -403,13 +405,13 @@ async function detail(id, expectedHash = '') {
   );
   if (serial !== detailRequest || (expectedHash && location.hash !== expectedHash)) return;
   if (isExpired(p)) throw new Error('Cette publication est terminée.');
-  openPost = p;
-  scheduleTripExpiry();
   if (expectedHash && p.kind !== 'events') throw new Error('Cet événement n’est plus disponible.');
   if (p.kind === 'trips') {
     modal(
       esc(p.title),
       `${tripDetail(p, onDate)}${p.canContact ? `<button class="btn primary" data-action="contact" data-id="${p.id}">${icon('chat')}Contacter ${esc(p.authorName || 'l’auteur')}</button>` : ''}${canManage(p) ? `<div class="management"><button class="text-link" data-action="edit" data-id="${p.id}">${icon('edit')}Modifier</button><button class="text-link danger" data-action="delete" data-id="${p.id}">${icon('trash')}Supprimer</button></div>` : ''}`,
+      false,
+      p,
     );
     return;
   }
@@ -429,6 +431,7 @@ async function detail(id, expectedHash = '') {
     esc(p.title),
     `<div class="detail-art">${visual(p, p.kind)}</div><div class="detail-top">${badge(p.category)}<span class="author">${esc(p.authorName || 'Un habitant')}</span></div><p class="detail-description">${esc(p.description)}</p><p class="meta">${icon('pin')}${esc(p.location)}</p>${p.contact ? `<section class="booking-box"><h3>Pour prendre contact</h3><p class="contact-text">${esc(p.contact)}</p></section>` : ''}${extra}${p.canContact ? `<button class="btn primary" data-action="contact" data-id="${p.id}">${icon('chat')}Contacter ${esc(p.authorName || 'l’auteur')}</button>` : ''}${canManage(p) ? `<div class="management"><button class="text-link" data-action="edit" data-id="${p.id}">${icon('edit')}Modifier</button><button class="text-link danger" data-action="delete" data-id="${p.id}">${icon('trash')}Supprimer</button></div>` : ''}`,
     true,
+    p,
   );
 }
 async function openLinkedEvent() {

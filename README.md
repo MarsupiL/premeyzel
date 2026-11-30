@@ -43,14 +43,35 @@ Do not use a production account for automated mutation tests.
 `npm run check` runs ESLint, formatting checks, regression tests and the production
 build. `npm run format` applies the shared style. Tests cover authentication flows,
 session changes, message pagination, push privacy, photo handling and GPS lifecycle.
-Some model/photo tests retain historical pilot scenarios; those do not exercise the
-production API. Server permissions and transactions are tested in `premeyzel-api`.
+Server permissions and transactions are tested in `premeyzel-api`.
 
 GitHub Actions runs these checks before deploying `dist/` to Pages. Source changes to
 both repositories must deploy the backend first when new API capabilities are needed.
 The message catch-up cursor introduced in this review is one such capability.
 
-## Source map
+## Project structure
+
+```text
+src/                 Browser application modules and service-worker source
+  pages/             HTML entry page and legal pages
+  styles/            Application and legal-page CSS
+public/              Files copied unchanged: assets/, vendor/, manifest.webmanifest
+scripts/             Build and development tooling
+tests/               Application regressions and browser GPX checks
+docs/                Authentication setup and operational documentation
+dist/                Generated deployment output (ignored by Git)
+```
+
+Run the app from `dist/` after building; the source folders are not a standalone
+website. The build flattens `src/`, `src/pages/` and `src/styles/` into `dist/`,
+and copies the contents of `public/` there. HTML/CSS asset references intentionally
+use those published paths. Existing page URLs and the root-level service worker
+remain unchanged. Rebuild after editing source files.
+
+Project configuration and this README stay at the repository root. Authentication
+setup is documented in [docs/AUTH_SETUP.md](docs/AUTH_SETUP.md).
+
+### Application modules (`src/`)
 
 - `start.js`: service-worker update coordination and resident-app startup.
 - `resident-app.js`: navigation, profiles, posts, event registration and administration.
@@ -63,12 +84,13 @@ The message catch-up cursor introduced in this review is one such capability.
 - `html.js`, `search.js`, `photos.js`: shared escaping, French search and image helpers.
 - `sw.js`: offline app shell and generic push notifications. Build output contains a
   content-derived cache name. Private API responses are not added to that cache.
-- `art.js`, `icons.js`, `assets/`, `vendor/leaflet/`: visual assets and bundled map library.
+- `art.js`, `icons.js`, `public/assets/`, `public/vendor/leaflet/`: visual assets and bundled map library.
 
-`app.js` and `model.js` preserve the historical local demo and its regression scenarios.
-They are excluded from the production build and precache. Failed live requests do not
-switch users into fictional demo profiles or content. Legacy trail-claim support remains
-available to residents who still possess their original browser ownership key.
+The historical local demo (`app.js` and `model.js`) and its dedicated tests have
+been removed; they remain available in Git history. Failed live requests do not
+switch users into fictional demo profiles or content. Legacy trail-claim support
+remains available to residents who still possess their original browser ownership
+key; this production migration is independent of the removed demo.
 
 ## Security and operations
 

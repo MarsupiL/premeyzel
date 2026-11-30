@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('../resident-app.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/resident-app.js', import.meta.url), 'utf8');
 test('losing reception never remounts the trail map or destroys its GPS watch', () => {
   const from = source.indexOf("window.addEventListener('offline',"),
     to = source.indexOf('\nlet authSubject;', from);

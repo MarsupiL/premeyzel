@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPolygonEditor } from '../polygon-editor.js';
+import { createPolygonEditor } from '../src/polygon-editor.js';
 
 test('polygon editing closes without extra vertices, drags corners, undoes, resets and removes its click listener', (t) => {
   let handlers = {},

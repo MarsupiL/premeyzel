@@ -1,7 +1,7 @@
 node_modules/
 dist/
-vendor/
-assets/
+public/vendor/
+public/assets/
 drizzle/
 .sites-runtime/
 package-lock.json

@@ -5,8 +5,8 @@ export default [
     ignores: [
       'node_modules/**',
       'dist/**',
-      'vendor/**',
-      'assets/**',
+      'public/vendor/**',
+      'public/assets/**',
       'drizzle/**',
       '.sites-runtime/**',
     ],
@@ -37,11 +37,11 @@ export default [
     },
   },
   {
-    files: ['*.js'],
-    ignores: ['sw.js', '*.config.js'],
+    files: ['src/**/*.js'],
+    ignores: ['src/sw.js'],
     languageOptions: { globals: globals.browser },
   },
-  { files: ['sw.js'], languageOptions: { globals: globals.serviceworker } },
+  { files: ['src/sw.js'], languageOptions: { globals: globals.serviceworker } },
   {
     files: ['scripts/**/*.mjs', 'tests/**/*.js', '*.config.js'],
     languageOptions: { globals: globals.node },

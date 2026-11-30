@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { defaultArt, photoSource } from '../photos.js';
-import { cardArt } from '../art.js';
-import { escapeHTML as esc } from '../html.js';
+import { defaultArt, photoSource } from '../src/photos.js';
+import { cardArt } from '../src/art.js';
+import { escapeHTML as esc } from '../src/html.js';
 
-const source = readFileSync(new URL('../resident-app.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/resident-app.js', import.meta.url), 'utf8');
 const changeSource = source.slice(
   source.indexOf("document.addEventListener('change',"),
   source.indexOf("document.addEventListener('input',"),

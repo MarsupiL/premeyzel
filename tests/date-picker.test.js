@@ -1,12 +1,12 @@
-import { isExpired } from '../post-expiry.js';
+import { isExpired } from '../src/post-expiry.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { tripResults, tripDateHelp } from '../trips.js';
-import { escapeHTML as esc } from '../html.js';
+import { tripResults, tripDateHelp } from '../src/trips.js';
+import { escapeHTML as esc } from '../src/html.js';
 
-const source = readFileSync(new URL('../resident-app.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/resident-app.js', import.meta.url), 'utf8');
 function fixture() {
   const handlers = {},
     nodes = {

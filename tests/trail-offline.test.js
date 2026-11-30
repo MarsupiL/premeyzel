@@ -2,7 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { createOfflineStore, planOfflineTrail, tileURL, PACK_PREFIX } from '../trail-offline.js';
+import {
+  createOfflineStore,
+  planOfflineTrail,
+  tileURL,
+  PACK_PREFIX,
+} from '../src/trail-offline.js';
 
 const trail = {
   id: 'route-a',
@@ -170,7 +175,7 @@ test('the actual service worker serves saved IGN tiles offline and never interce
   const listeners = {},
     fetched = [];
   let online = false;
-  vm.runInNewContext(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), {
+  vm.runInNewContext(readFileSync(new URL('../src/sw.js', import.meta.url), 'utf8'), {
     self: {
       location: { origin: 'https://village.example' },
       addEventListener: (name, fn) => (listeners[name] = fn),

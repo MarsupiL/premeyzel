@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-const source = (await readFile(new URL('../start.js', import.meta.url), 'utf8')).replace(
+const source = (await readFile(new URL('../src/start.js', import.meta.url), 'utf8')).replace(
   "import('./resident-app.js')",
   'launch()',
 );

@@ -1,15 +1,15 @@
-import { isExpired, expiryTime } from '../post-expiry.js';
+import { isExpired, expiryTime } from '../src/post-expiry.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { escapeHTML as esc } from '../html.js';
+import { escapeHTML as esc } from '../src/html.js';
 
-const links = readFileSync(new URL('../notification-links.js', import.meta.url), 'utf8').replaceAll(
-  'export ',
-  '',
-);
-const resident = readFileSync(new URL('../resident-app.js', import.meta.url), 'utf8');
+const links = readFileSync(
+  new URL('../src/notification-links.js', import.meta.url),
+  'utf8',
+).replaceAll('export ', '');
+const resident = readFileSync(new URL('../src/resident-app.js', import.meta.url), 'utf8');
 const eventId = '41345550-1c65-4aaa-8fbd-ef7eeebc41c1';
 const target = '#/evenements?event=' + eventId;
 

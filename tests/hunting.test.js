@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHuntingFeed, zonePhase, zoneCountdown } from '../hunting-state.js';
+import { createHuntingFeed, zonePhase, zoneCountdown } from '../src/hunting-state.js';
 
 test('planned zones become active at the start and disappear exactly at the end', () => {
   const zone = { startsAt: 100000, endsAt: 200000 };

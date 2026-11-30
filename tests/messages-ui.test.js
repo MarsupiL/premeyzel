@@ -1,11 +1,11 @@
-import { escapeHTML as esc } from '../html.js';
+import { escapeHTML as esc } from '../src/html.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { normalizeSearch } from '../search.js';
+import { normalizeSearch } from '../src/search.js';
 
-const source = readFileSync(new URL('../messages-ui.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../src/messages-ui.js', import.meta.url), 'utf8')
   .replace(/^import[\s\S]*?;\n/gm, '')
   .replaceAll('export ', '');
 function fixture({ failSend = false } = {}) {

@@ -6,7 +6,7 @@ import {
   setTokenProvider,
   invalidateSessionRequests,
   allPages,
-} from '../api-client.js';
+} from '../src/api-client.js';
 const deferred = () => {
   let resolve;
   const promise = new Promise((r) => {

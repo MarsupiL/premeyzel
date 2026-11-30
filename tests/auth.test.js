@@ -1,13 +1,13 @@
-import { escapeHTML as esc } from '../html.js';
+import { escapeHTML as esc } from '../src/html.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-const source = readFileSync(new URL('../auth.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../src/auth.js', import.meta.url), 'utf8')
   .replace(/^import[\s\S]*?;\n/gm, '')
   .replaceAll('export ', '');
 const linkSource = readFileSync(
-  new URL('../notification-links.js', import.meta.url),
+  new URL('../src/notification-links.js', import.meta.url),
   'utf8',
 ).replaceAll('export ', '');
 function fixture({
@@ -283,7 +283,7 @@ test('logout clears recovery state and short passwords never reach Supabase', as
   assert.equal(f.api.isPasswordRecovery(), false);
 });
 
-const uiSource = readFileSync(new URL('../auth-ui.js', import.meta.url), 'utf8')
+const uiSource = readFileSync(new URL('../src/auth-ui.js', import.meta.url), 'utf8')
   .replace(/^import[\s\S]*?;\n/gm, '')
   .replaceAll('export ', '');
 function uiFixture(

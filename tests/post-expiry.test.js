@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isExpired, expiryTime } from '../post-expiry.js';
+import { isExpired, expiryTime } from '../src/post-expiry.js';
 test('expiry follows inclusive Paris days, including summer and winter boundaries', () => {
   for (const [day, before, after] of [
     ['2026-11-29', '2026-11-29T22:59:59Z', '2026-11-29T23:00:00Z'],

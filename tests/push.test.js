@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8'),
+const source = readFileSync(new URL('../src/sw.js', import.meta.url), 'utf8'),
   id = '41345550-1c65-4aaa-8fbd-ef7eeebc41c1';
 function fixture({ storageFailure = false, badgeFailure = false } = {}) {
   const listeners = {},

@@ -1,9 +1,9 @@
-import { isExpired, expiryTime } from '../post-expiry.js';
+import { isExpired, expiryTime } from '../src/post-expiry.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-const source = readFileSync(new URL('../resident-app.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/resident-app.js', import.meta.url), 'utf8');
 const start = source.indexOf('function clearSessionUI('),
   end = source.indexOf('document.addEventListener(', start);
 const deferred = () => {

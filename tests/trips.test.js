@@ -8,7 +8,7 @@ import {
   tripsPage,
   recurrenceText,
   tripInput,
-} from '../trips.js';
+} from '../src/trips.js';
 
 test('rides use Paris time and sort/filter departures without changing the source', () => {
   const now = new Date('2026-11-20T10:00:00Z');

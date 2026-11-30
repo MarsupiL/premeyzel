@@ -1,12 +1,12 @@
-import { escapeHTML as esc } from '../html.js';
+import { escapeHTML as esc } from '../src/html.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { defaultArt, photoSource } from '../photos.js';
-import { cardArt } from '../art.js';
-import { normalizeSearch } from '../search.js';
-const source = readFileSync(new URL('../trails-ui.js', import.meta.url), 'utf8')
+import { defaultArt, photoSource } from '../src/photos.js';
+import { cardArt } from '../src/art.js';
+import { normalizeSearch } from '../src/search.js';
+const source = readFileSync(new URL('../src/trails-ui.js', import.meta.url), 'utf8')
   .replace(/^import[\s\S]*?;\n/gm, '')
   .replaceAll('export ', '');
 const deferred = () => {

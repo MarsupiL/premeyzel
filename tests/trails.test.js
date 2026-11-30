@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { normalizeTrack, trackStats, exportGPX, parseGPX } from '../gpx.js';
-import { createLocationTracker } from '../trail-location.js';
+import { normalizeTrack, trackStats, exportGPX, parseGPX } from '../src/gpx.js';
+import { createLocationTracker } from '../src/trail-location.js';
 
 test('supplied hike has its original geometry, elevations and open endpoints', () => {
   const p = JSON.parse(
-    readFileSync(new URL('../assets/trails/les-chataignes.json', import.meta.url)),
+    readFileSync(new URL('../public/assets/trails/les-chataignes.json', import.meta.url)),
   );
   const stats = trackStats(normalizeTrack(p.track));
   assert.equal(p.activity, 'Marche');

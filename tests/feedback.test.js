@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { escapeHTML } from '../html.js';
+import { escapeHTML } from '../src/html.js';
 
 function fixture(send) {
   let serial = 0;
@@ -37,7 +37,7 @@ function fixture(send) {
     },
     document: { querySelector: (s) => (s === '#feedback-form' ? form : { textContent: '' }) },
   });
-  const source = readFileSync(new URL('../feedback-ui.js', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/feedback-ui.js', import.meta.url), 'utf8')
     .replace(/^import .*;\n/gm, '')
     .replaceAll('export ', '');
   vm.runInContext(source, context);

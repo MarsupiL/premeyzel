@@ -1,9 +1,9 @@
-import { escapeHTML as esc } from '../html.js';
+import { escapeHTML as esc } from '../src/html.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-const source = readFileSync(new URL('../push-ui.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../src/push-ui.js', import.meta.url), 'utf8')
   .replace(/^import[\s\S]*?;\n/gm, '')
   .replace(/^let owner/m, 'const request=apiRequest;\nlet owner')
   .replaceAll('import.meta.url', "'https://marsupil.github.io/premeyzel/push-ui.js'")

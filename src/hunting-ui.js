@@ -53,7 +53,7 @@ export function mountHunting(element, { account, onRequireAuth, dialog } = {}) {
       list.innerHTML = state.zones
         .map(
           (z) =>
-            `<article class="hunting-card ${zonePhase(z, state.now)}"><div><span class="hunting-phase">${zonePhase(z, state.now) === 'active' ? 'Chasse en cours' : 'Chasse prévue'}</span><h3>${esc(z.title)}</h3><strong data-zone-countdown="${esc(z.id)}"></strong><p>Du ${esc(date(z.startsAt))} au ${esc(date(z.endsAt))}<br>Signalée par ${esc(z.authorName)}</p></div><button class="btn secondary" type="button" data-hunting-view="${esc(z.id)}">Voir la zone</button></article>`,
+            `<article class="hunting-card ${zonePhase(z, state.now)}"><div><span class="hunting-phase">${zonePhase(z, state.now) === 'active' ? 'Chasse en cours' : 'Chasse prévue'}</span><strong data-zone-countdown="${esc(z.id)}"></strong><p>Du ${esc(date(z.startsAt))} au ${esc(date(z.endsAt))}<br>Signalée par ${esc(z.authorName)}</p></div><button class="btn secondary" type="button" data-hunting-view="${esc(z.id)}">Voir la zone</button></article>`,
         )
         .join('');
     }
@@ -83,10 +83,13 @@ export function mountHunting(element, { account, onRequireAuth, dialog } = {}) {
     const zone = feed.snapshot().zones.find((z) => z.id === id);
     if (!zone) return;
     const d = makeDialog(
-      zone.title,
+      'Zone de chasse',
       `<div class="hunting-detail"><strong class="hunting-countdown"></strong><p>Du ${esc(date(zone.startsAt))} au ${esc(date(zone.endsAt))} · heure de Paris</p><p>Signalée par ${esc(zone.authorName)}</p>${zone.description ? `<p class="hunting-description">${esc(zone.description)}</p>` : ''}<div class="hunting-detail-map" role="region" aria-label="Emplacement de la zone de chasse"></div><p class="hunting-guidance">${guidance}</p>${account && zone.canManage ? '<div class="button-row"><button class="btn secondary" type="button" data-zone-edit>Modifier</button><button class="btn secondary" type="button" data-zone-remove>Retirer la zone</button></div>' : ''}</div>`,
     );
-    const map = createTrailMap(d.querySelector('.hunting-detail-map')),
+    const map = createTrailMap(d.querySelector('.hunting-detail-map'), {
+        tracking: true,
+        centreLabel: 'Recentrer sur la zone',
+      }),
       detach = attachMap(map);
     map.focusZone(id);
     const countdown = d.querySelector('.hunting-countdown');
@@ -107,7 +110,7 @@ export function mountHunting(element, { account, onRequireAuth, dialog } = {}) {
   function remove(zone, source) {
     const d = makeDialog(
       'Retirer cette zone ?',
-      `<p>« ${esc(zone.title)} » ne sera plus visible sur la carte.</p><p class="form-error" role="alert"></p><div class="form-footer"><button class="btn secondary" type="button" data-cancel>Conserver</button><button class="btn danger-fill" type="button" data-confirm>Retirer la zone</button></div>`,
+      `<p>Cette zone ne sera plus visible sur la carte.</p><p class="form-error" role="alert"></p><div class="form-footer"><button class="btn secondary" type="button" data-cancel>Conserver</button><button class="btn danger-fill" type="button" data-confirm>Retirer la zone</button></div>`,
     );
     d.querySelector('[data-cancel]').onclick = d.closeView;
     const button = d.querySelector('[data-confirm]');
@@ -143,7 +146,7 @@ export function mountHunting(element, { account, onRequireAuth, dialog } = {}) {
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const d = makeDialog(
       existing ? 'Modifier la zone de chasse' : 'Signaler une zone de chasse',
-      `<form class="hunting-form"><p>Posez les points du contour sur la carte, puis fermez la zone. Faites glisser un point pour l’ajuster.</p><div class="hunting-draw-map" role="region" aria-label="Dessiner le contour de la zone de chasse" tabindex="0"></div><div class="hunting-draw-actions"><button class="btn secondary" type="button" data-draw="finish">Fermer la zone</button><button class="btn secondary" type="button" data-draw="undo">Annuler le dernier point</button><button class="btn secondary" type="button" data-draw="reset">Recommencer</button><button class="btn secondary" type="button" data-draw="centre">Ajouter un point</button></div><p class="hunting-draw-status" role="status"></p><p class="fine">Vous pouvez aussi déplacer la carte avec les flèches du clavier, puis ajouter son point central. 200 points maximum.</p><label>Nom du secteur<input name="title" required minlength="3" maxlength="100" value="${esc(existing?.title || '')}" placeholder="Ex. Bois des Châtaignes"></label><div class="form-grid"><label>Début<input name="startsAt" type="datetime-local" required value="${localInput(existing?.startsAt || now)}"></label><label>Fin<input name="endsAt" type="datetime-local" required value="${localInput(existing?.endsAt || now + 3 * 3600000)}"></label></div><p class="fine">Saisie à l’heure de votre appareil (${esc(timezone)}). Durée maximale : 7 jours ; début dans les 30 prochains jours. La zone disparaît automatiquement à la fin prévue.</p><label>Précisions (facultatives)<textarea name="description" maxlength="1000" rows="3" placeholder="Accès concernés, repères sur place…">${esc(existing?.description || '')}</textarea></label><p class="notice soft">Le contour et les horaires seront publics. Seuls vous et les administrateurs pourrez modifier ou retirer cette zone.</p><p class="form-error" role="alert" tabindex="-1"></p><div class="form-footer"><button class="btn secondary" type="button" data-cancel>Annuler</button><button class="btn primary" type="submit">${existing ? 'Enregistrer les modifications' : 'Publier la zone'}</button></div></form>`,
+      `<form class="hunting-form"><p>Posez les points du contour sur la carte, puis fermez la zone. Faites glisser un point pour l’ajuster.</p><div class="hunting-draw-map" role="region" aria-label="Dessiner le contour de la zone de chasse" tabindex="0"></div><div class="hunting-draw-actions"><button class="btn secondary" type="button" data-draw="finish">Fermer la zone</button><button class="btn secondary" type="button" data-draw="undo">Annuler le dernier point</button><button class="btn secondary" type="button" data-draw="reset">Recommencer</button><button class="btn secondary" type="button" data-draw="centre">Ajouter un point</button></div><p class="hunting-draw-status" role="status"></p><p class="fine">Vous pouvez aussi déplacer la carte avec les flèches du clavier, puis ajouter son point central. 200 points maximum.</p><div class="form-grid"><label>Début<input name="startsAt" type="datetime-local" required value="${localInput(existing?.startsAt || now)}"></label><label>Fin<input name="endsAt" type="datetime-local" required value="${localInput(existing?.endsAt || now + 3 * 3600000)}"></label></div><p class="fine">Saisie à l’heure de votre appareil (${esc(timezone)}). Durée maximale : 7 jours ; début dans les 30 prochains jours. La zone disparaît automatiquement à la fin prévue.</p><label>Précisions (facultatives)<textarea name="description" maxlength="1000" rows="3" placeholder="Accès concernés, repères sur place…">${esc(existing?.description || '')}</textarea></label><p class="notice soft">Le contour et les horaires seront publics. Seuls vous et les administrateurs pourrez modifier ou retirer cette zone.</p><p class="form-error" role="alert" tabindex="-1"></p><div class="form-footer"><button class="btn secondary" type="button" data-cancel>Annuler</button><button class="btn primary" type="submit">${existing ? 'Enregistrer les modifications' : 'Publier la zone'}</button></div></form>`,
     );
     const form = d.querySelector('form'),
       error = d.querySelector('.form-error'),
@@ -201,7 +204,8 @@ export function mountHunting(element, { account, onRequireAuth, dialog } = {}) {
           body: {
             id,
             revision: existing?.revision,
-            title: form.elements.title.value,
+            // Keep compatibility with the API's required title field.
+            title: 'Zone de chasse',
             description: form.elements.description.value,
             polygon,
             startsAt,

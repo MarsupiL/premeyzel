@@ -5,7 +5,14 @@ import { tileURL, MIN_OFFLINE_ZOOM, MAX_OFFLINE_ZOOM } from './trail-offline.js'
 
 export function createTrailMap(
   container,
-  { trails = [], selectedId, onSelect = () => {}, tracking = false } = {},
+  {
+    trails = [],
+    selectedId,
+    onSelect = () => {},
+    tracking = false,
+    onFullscreen,
+    centreLabel = 'Recentrer sur le tracé',
+  } = {},
 ) {
   container.classList.toggle('tracking-map', tracking);
   const L = globalThis.L;
@@ -62,7 +69,8 @@ export function createTrailMap(
   const huntingLayers = L.featureGroup().addTo(map),
     zoneLayers = new Map();
   let zoneSignature = '',
-    editor = null;
+    editor = null,
+    focusedZone = null;
   const huntingNote = document.createElement('div');
   huntingNote.className = 'hunting-map-note';
   huntingNote.hidden = true;
@@ -98,7 +106,7 @@ export function createTrailMap(
       }
     }
     for (const zone of visible)
-      zoneLayers.get(zone.id).label.textContent = `${zone.title} · ${zoneCountdown(zone, now)}`;
+      zoneLayers.get(zone.id).label.textContent = `Zone de chasse · ${zoneCountdown(zone, now)}`;
   }
   const status = document.createElement('div');
   status.className = 'trail-map-status';
@@ -168,6 +176,15 @@ export function createTrailMap(
     follow = true,
     lastPosition = null;
   function fit() {
+    follow = false;
+    followButton.setAttribute('aria-pressed', 'false');
+    if (focusedZone && zoneLayers.has(focusedZone)) {
+      map.fitBounds(zoneLayers.get(focusedZone).shape.getBounds(), {
+        padding: [35, 90],
+        maxZoom: 16,
+      });
+      return;
+    }
     if (selected?.getBounds().isValid())
       map.fitBounds(selected.getBounds(), {
         paddingTopLeft: [25, 25],
@@ -250,7 +267,7 @@ export function createTrailMap(
   const centre = document.createElement('button');
   centre.className = 'btn secondary';
   centre.type = 'button';
-  centre.textContent = 'Recentrer sur le tracé';
+  centre.textContent = centreLabel;
   centre.onclick = fit;
   const followButton = document.createElement('button');
   followButton.className = 'btn secondary';
@@ -266,6 +283,14 @@ export function createTrailMap(
   const toolbar = document.createElement('div');
   toolbar.className = 'trail-map-toolbar';
   toolbar.append(centre);
+  if (onFullscreen) {
+    const expand = document.createElement('button');
+    expand.className = 'btn secondary map-expand';
+    expand.type = 'button';
+    expand.textContent = 'Carte en plein écran';
+    expand.onclick = onFullscreen;
+    toolbar.append(expand);
+  }
   if (tracking) toolbar.append(locate, followButton);
   container.append(toolbar);
   L.DomEvent.disableClickPropagation(toolbar);
@@ -319,14 +344,18 @@ export function createTrailMap(
   const staleTimer = setInterval(() => tracker.checkStale(), 10000);
   const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
   observer.observe(container);
+  const controlsObserver = new ResizeObserver(() => {
+    container.style.setProperty('--map-toolbar-height', `${toolbar.offsetHeight}px`);
+  });
+  controlsObserver.observe(toolbar);
   setTrails(trails, selectedId);
   return {
     setTrails,
     setOfflinePack,
     setHuntingZones,
     focusZone(id) {
-      const layer = zoneLayers.get(id)?.shape;
-      if (layer) map.fitBounds(layer.getBounds(), { padding: [35, 70], maxZoom: 16 });
+      focusedZone = id;
+      fit();
     },
     editPolygon(options) {
       editor?.destroy();
@@ -340,6 +369,7 @@ export function createTrailMap(
       tracker.stop();
       clearInterval(staleTimer);
       observer.disconnect();
+      controlsObserver.disconnect();
       window.removeEventListener('offline', updateCoverage);
       window.removeEventListener('online', updateCoverage);
       map.remove();

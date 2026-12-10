@@ -151,7 +151,10 @@ export function mountHunting(element, { account, onRequireAuth, dialog } = {}) {
     const form = d.querySelector('form'),
       error = d.querySelector('.form-error'),
       submit = form.querySelector('[type="submit"]');
-    const map = createTrailMap(d.querySelector('.hunting-draw-map'));
+    const map = createTrailMap(d.querySelector('.hunting-draw-map'), {
+      tracking: true,
+      centreLabel: null,
+    });
     const editor = map.editPolygon({
       polygon,
       onChange(state) {

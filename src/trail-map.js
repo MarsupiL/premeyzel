@@ -283,7 +283,7 @@ export function createTrailMap(
   };
   const toolbar = document.createElement('div');
   toolbar.className = 'trail-map-toolbar';
-  toolbar.append(centre);
+  if (centreLabel) toolbar.append(centre);
   if (onFullscreen) {
     const expand = document.createElement('button');
     expand.className = 'btn secondary map-expand';

@@ -241,7 +241,7 @@ test('leaving the trail page discards an outstanding load and does not reopen a 
   assert.equal(writes.length, 0);
 });
 
-test('overview fullscreen moves the existing map and restores it without restarting tracking', () => {
+test('overview fullscreen recentres the existing map and restores it without recreating tracking', () => {
   const classes = new Set(),
     mapContainer = {
       classList: {
@@ -253,7 +253,8 @@ test('overview fullscreen moves the existing map and restores it without restart
       },
     };
   let restored = false,
-    moved = false;
+    moved = false,
+    recentred = false;
   const placeholder = {
       replaceWith(node) {
         assert.equal(node, mapContainer);
@@ -271,17 +272,25 @@ test('overview fullscreen moves the existing map and restores it without restart
   const context = vm.createContext({
     document: { createElement: () => placeholder },
     rootFixture: { querySelector: () => mapContainer },
+    mapFixture: {
+      recenterFullscreen() {
+        assert.equal(moved, true, 'recenter after the map enters its fullscreen container');
+        recentred = true;
+      },
+    },
     dialogFixture: (_title, _body, fullscreen) => {
       assert.equal(fullscreen, true);
       return modal;
     },
   });
   vm.runInContext(
-    source + '\nroot=rootFixture;dialog=dialogFixture;this.openOverview=openOverview;',
+    source +
+      '\nroot=rootFixture;map=mapFixture;dialog=dialogFixture;this.openOverview=openOverview;',
     context,
   );
   context.openOverview();
   assert.equal(moved, true);
+  assert.equal(recentred, true);
   assert.equal(classes.has('fullscreen-map'), true);
   modal.onCleanup();
   assert.equal(restored, true);

@@ -351,6 +351,7 @@ function openOverview() {
   const d = dialog('Carte des balades et zones de chasse', '', true);
   container.classList.add('fullscreen-map', 'overview-fullscreen');
   d.querySelector('.modal-body').append(container);
+  map?.recenterFullscreen();
   d.onCleanup = () => {
     container.classList.remove('fullscreen-map', 'overview-fullscreen');
     placeholder.replaceWith(container);
@@ -411,6 +412,7 @@ function openMap(p) {
     tracking: true,
   });
   fullMap.setOfflinePack(savedPack(p.id) || null);
+  fullMap.recenterFullscreen();
   const cleanupOffline = mountOfflineControls(d.querySelector('[data-offline-controls]'), p, {
     onChange(packs, pack) {
       savedPacks = packs;

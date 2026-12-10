@@ -22,6 +22,7 @@ export function createTrailMap(
       destroy() {},
       setTrails() {},
       fit() {},
+      recenterFullscreen() {},
       toggleTracking() {},
       setHuntingZones() {},
       focusZone() {},
@@ -38,7 +39,7 @@ export function createTrailMap(
     zoomAnimation: false,
     maxZoom: 18,
     minZoom: 6,
-  }).setView([45.686, 5.647], 13);
+  }).setView([45.686, 5.647], 14);
   L.control
     .zoom({
       position: 'topright',
@@ -175,25 +176,27 @@ export function createTrailMap(
     marker = null,
     accuracy = null,
     follow = true,
-    lastPosition = null;
-  function fit() {
+    lastPosition = null,
+    fullscreenLocationPending = false,
+    destroyed = false;
+  function fit(allTrails = false) {
     follow = false;
     followButton.setAttribute('aria-pressed', 'false');
-    if (focusedZone && zoneLayers.has(focusedZone)) {
+    if (!allTrails && focusedZone && zoneLayers.has(focusedZone)) {
       map.fitBounds(zoneLayers.get(focusedZone).shape.getBounds(), {
         padding: [35, 90],
-        maxZoom: 16,
+        maxZoom: 14,
       });
       return;
     }
-    if (selected?.getBounds().isValid())
+    if (!allTrails && selected?.getBounds().isValid())
       map.fitBounds(selected.getBounds(), {
         paddingTopLeft: [25, 25],
         paddingBottomRight: [
           25,
           container.classList.contains('gpx-preview') ? 55 : tracking ? 170 : 120,
         ],
-        maxZoom: 15,
+        maxZoom: 14,
       });
     else if (layers.getBounds().isValid())
       map.fitBounds(layers.getBounds(), {
@@ -202,7 +205,7 @@ export function createTrailMap(
           25,
           container.classList.contains('gpx-preview') ? 55 : tracking ? 170 : 120,
         ],
-        maxZoom: 15,
+        maxZoom: 14,
       });
   }
   function setTrails(next, selection, fitRoute = true) {
@@ -269,7 +272,7 @@ export function createTrailMap(
   centre.className = 'btn secondary';
   centre.type = 'button';
   centre.textContent = centreLabel;
-  centre.onclick = fit;
+  centre.onclick = () => fit();
   const followButton = document.createElement('button');
   followButton.className = 'btn secondary';
   followButton.type = 'button';
@@ -320,7 +323,10 @@ export function createTrailMap(
         accuracy.setLatLng(latLng).setRadius(p.accuracy);
         marker.setStyle({ fillColor: '#266cbd' });
       }
-      if (follow) map.panTo(latLng);
+      if (fullscreenLocationPending && follow) {
+        fullscreenLocationPending = false;
+        map.setView(latLng, 14, { animate: false });
+      } else if (follow) map.panTo(latLng);
     },
     onStatus: (s) => {
       positionStatus.textContent = s.warning || s.stale ? s.message : '';
@@ -332,17 +338,47 @@ export function createTrailMap(
     },
   });
   locate.onclick = () => {
-    if (tracker.active) tracker.stop();
-    else {
+    if (tracker.active) {
+      fullscreenLocationPending = false;
+      tracker.stop();
+    } else {
       follow = true;
       followButton.setAttribute('aria-pressed', 'true');
       tracker.start();
     }
   };
   map.on('dragstart', () => {
+    fullscreenLocationPending = false;
     follow = false;
     followButton.setAttribute('aria-pressed', 'false');
   });
+  async function recenterFullscreen() {
+    map.invalidateSize({ pan: false });
+    fit(true);
+    if (tracker.active && lastPosition && Date.now() - lastPosition.timestamp <= 30000) {
+      follow = true;
+      followButton.setAttribute('aria-pressed', 'true');
+      map.setView([lastPosition.lat, lastPosition.lon], 14, { animate: false });
+      return;
+    }
+    fullscreenLocationPending = true;
+    if (tracker.active) {
+      follow = true;
+      followButton.setAttribute('aria-pressed', 'true');
+      return;
+    }
+    // Opening fullscreen must not trigger an unexpected permission prompt.
+    try {
+      const permission = await navigator.permissions?.query({ name: 'geolocation' });
+      if (!destroyed && fullscreenLocationPending && permission?.state === 'granted') {
+        follow = true;
+        followButton.setAttribute('aria-pressed', 'true');
+        tracker.start();
+      }
+    } catch {
+      // Keep all routes visible when permission cannot be checked.
+    }
+  }
   const staleTimer = setInterval(() => tracker.checkStale(), 10000);
   const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
   observer.observe(container);
@@ -365,8 +401,10 @@ export function createTrailMap(
       return editor;
     },
     fit,
+    recenterFullscreen,
     toggleTracking: () => locate.click(),
     destroy() {
+      destroyed = true;
       editor?.destroy();
       tracker.stop();
       clearInterval(staleTimer);

@@ -56,7 +56,7 @@ export function createPolygonEditor(map, { polygon = [], onChange = () => {} } =
   map.on('click', click);
   map.doubleClickZoom.disable();
   paint();
-  if (points.length >= 3) map.fitBounds(layer.getBounds(), { padding: [35, 35], maxZoom: 16 });
+  if (points.length >= 3) map.fitBounds(layer.getBounds(), { padding: [35, 35], maxZoom: 14 });
   emit();
   return {
     finish() {

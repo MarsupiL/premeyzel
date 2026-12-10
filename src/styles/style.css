@@ -203,3 +203,5 @@ html:has(dialog.modal[open]),body:has(dialog.modal[open]){overflow:hidden;oversc
 .trail-map-status span{display:block}
 .real-trail-map.overview-fullscreen{height:auto;border-radius:0}
 .overview-fullscreen .map-expand{display:none}
+
+.trail-map-status:not(:has(span:not(:empty))){display:none}

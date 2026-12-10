@@ -113,13 +113,14 @@ export function createTrailMap(
   status.setAttribute('role', 'status');
   const mapStatus = document.createElement('span'),
     positionStatus = document.createElement('span');
-  mapStatus.textContent = 'Plan IGN · courbes de niveau';
   status.append(mapStatus, positionStatus);
+  const locationAnnouncement = document.createElement('span');
+  locationAnnouncement.className = 'sr-only';
+  locationAnnouncement.setAttribute('role', 'status');
+  container.append(locationAnnouncement);
   container.append(status);
   let offlinePack = null,
     offlineURLs = new Set();
-  const mapLabel = () =>
-    offlinePack ? 'Plan IGN · copie hors ligne' : 'Plan IGN · courbes de niveau';
   function setOfflinePack(pack) {
     if (offlinePack?.name === pack?.name) return;
     offlinePack = pack;
@@ -128,7 +129,7 @@ export function createTrailMap(
     base.options.maxNativeZoom = pack ? MAX_OFFLINE_ZOOM : 19;
     contours.options.maxNativeZoom = pack ? MAX_OFFLINE_ZOOM : 18;
     map.setMinZoom(pack ? MIN_OFFLINE_ZOOM : 6);
-    mapStatus.textContent = mapLabel();
+    mapStatus.textContent = '';
     updateCoverage();
   }
   function updateCoverage() {
@@ -138,7 +139,7 @@ export function createTrailMap(
     base.options.bounds = contours.options.bounds = bounds;
     base.redraw();
     contours.redraw();
-    mapStatus.textContent = mapLabel();
+    mapStatus.textContent = '';
   }
   window.addEventListener('offline', updateCoverage);
   window.addEventListener('online', updateCoverage);
@@ -154,7 +155,7 @@ export function createTrailMap(
   base.on('tileerror', tileError);
   contours.on('tileerror', tileError);
   base.on('tileload', () => {
-    if (++loads > 2 && !errors) mapStatus.textContent = mapLabel();
+    if (++loads > 2 && !errors) mapStatus.textContent = '';
   });
   base.on('loading', () => {
     errors = loads = 0;
@@ -167,7 +168,7 @@ export function createTrailMap(
     )
       mapStatus.textContent =
         'Hors de la zone téléchargée. Recentrer sur le tracé pour retrouver la carte.';
-    else if (!errors) mapStatus.textContent = mapLabel();
+    else if (!errors) mapStatus.textContent = '';
   });
   let layers = L.featureGroup().addTo(map),
     selected = null,
@@ -322,7 +323,8 @@ export function createTrailMap(
       if (follow) map.panTo(latLng);
     },
     onStatus: (s) => {
-      positionStatus.textContent = s.message;
+      positionStatus.textContent = s.warning || s.stale ? s.message : '';
+      locationAnnouncement.textContent = s.warning || s.stale ? '' : s.message;
       locate.textContent = s.active ? 'Arrêter le suivi' : 'Ma position';
       locate.setAttribute('aria-pressed', String(s.active));
       followButton.hidden = !s.active;

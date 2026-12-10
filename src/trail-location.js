@@ -9,19 +9,20 @@ export function createLocationTracker({
     lastTime = 0,
     generation = 0,
     active = false;
-  function stop(message = 'Localisation arrêtée.') {
+  function stop(message = 'Localisation arrêtée.', warning = false) {
     generation++;
     active = false;
     if (watch !== null) geolocation?.clearWatch(watch);
     watch = null;
     lastTime = 0;
-    onStatus({ active: false, message });
+    onStatus({ active: false, message, warning });
   }
   function start() {
     if (active) return;
     if (!geolocation) {
       onStatus({
         active: false,
+        warning: true,
         message: 'La localisation n’est pas disponible dans ce navigateur.',
       });
       return;
@@ -68,6 +69,7 @@ export function createLocationTracker({
           if (error.code === 1)
             stop(
               'Localisation refusée. Autorisez-la dans les réglages du navigateur pour réessayer.',
+              true,
             );
           else
             onStatus({
@@ -84,7 +86,7 @@ export function createLocationTracker({
       if (current === generation && active) watch = id;
       else geolocation.clearWatch(id);
     } catch {
-      stop('La localisation n’est pas disponible dans ce navigateur.');
+      stop('La localisation n’est pas disponible dans ce navigateur.', true);
     }
   }
   return {

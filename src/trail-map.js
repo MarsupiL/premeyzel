@@ -46,7 +46,7 @@ export function createTrailMap(
       zoomOutTitle: 'Réduire la carte',
     })
     .addTo(map);
-  L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+  L.control.scale({ imperial: false, position: 'topright', maxWidth: 70 }).addTo(map);
   map.attributionControl.setPrefix(
     '<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>',
   );

@@ -1,5 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
-import { API_BASE, setTokenProvider, request, invalidateSessionRequests } from './api-client.js';
+import {
+  API_BASE,
+  setTokenProvider,
+  request,
+  invalidateSessionRequests,
+  sessionGeneration,
+} from './api-client.js';
 import {
   rememberNotificationDestination,
   takeNotificationDestination,
@@ -245,7 +251,17 @@ export async function signOut() {
   rememberRecovery(null);
   takeNotificationDestination();
 }
-export async function currentAccount() {
-  const { user } = await request('me');
-  return user;
+let accountRequest = null;
+export function currentAccount() {
+  // Render, focus and auth callbacks may ask for the same account simultaneously.
+  const serial = sessionGeneration();
+  if (accountRequest?.serial === serial) return accountRequest.promise;
+  const job = { serial };
+  job.promise = request('me')
+    .then(({ user }) => user)
+    .finally(() => {
+      if (accountRequest === job) accountRequest = null;
+    });
+  accountRequest = job;
+  return job.promise;
 }

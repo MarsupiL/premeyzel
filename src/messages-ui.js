@@ -1,3 +1,4 @@
+import { loadingPlaceholder } from './loading-ui.js';
 import { escapeHTML as esc } from './html.js';
 import { request, allPages } from './api-client.js';
 import { icon } from './icons.js';
@@ -29,12 +30,18 @@ let viewer = null,
   readThrough = 0,
   inboxRequest = 0;
 let inboxLoaded = false;
+let inboxPending = null;
+let inboxChecked = 0;
+let inboxError = false;
 const $ = (s) => root?.querySelector(s);
 export function setMessagingAccount(user, callbacks) {
   if (viewer?.id !== user?.id) {
     unmountMessages();
     inbox = [];
     inboxLoaded = false;
+    inboxPending = null;
+    inboxChecked = 0;
+    inboxError = false;
     drafts.clear();
     inboxRequest++;
     updateAppBadge(0);
@@ -59,35 +66,56 @@ function updateBadges() {
       ),
     );
 }
-export async function refreshInbox() {
-  if (!viewer) return;
+export function refreshInbox(force = true) {
+  if (!viewer) return Promise.resolve();
+  if (inboxPending) return inboxPending;
+  if (!force && Date.now() - inboxChecked < 8000) return Promise.resolve();
   const owner = viewer.id,
     serial = ++inboxRequest;
-  try {
-    const rows = await allPages('conversations', 'conversations');
-    if (owner !== viewer?.id || serial !== inboxRequest) return;
-    inbox = rows;
-    inboxLoaded = true;
-    updateBadges();
-    renderList();
-  } catch (error) {
-    if (root && owner === viewer?.id && serial === inboxRequest) status(error.message);
-  }
+  const task = (async () => {
+    try {
+      const rows = await allPages('conversations', 'conversations');
+      if (owner !== viewer?.id || serial !== inboxRequest) return;
+      inbox = rows;
+      inboxLoaded = true;
+      inboxError = false;
+      inboxChecked = Date.now();
+      updateBadges();
+      renderList();
+    } catch (error) {
+      if (owner === viewer?.id && serial === inboxRequest) {
+        inboxError = true;
+        if (root) {
+          status(error.message);
+          renderList();
+        }
+      }
+    } finally {
+      if (inboxPending === task) inboxPending = null;
+    }
+  })();
+  inboxPending = task;
+  return task;
 }
+
 function status(text) {
   if ($('#dm-status')) $('#dm-status').textContent = text;
 }
 function renderList() {
   const list = $('#dm-list');
   if (!list) return;
-  const html = inbox.length
-    ? inbox
-        .map(
-          (c) =>
-            `<a href="#/messages?c=${c.id}" class="dm-conversation ${c.id === activeId ? 'selected' : ''}" ${c.id === activeId ? 'aria-current="page"' : ''}>${ui.avatar(c.peer)}<span class="dm-summary"><strong>${esc(c.peer.name)}</strong><span>${c.mine ? 'Vous : ' : ''}${esc(c.preview)}</span><small>${date(c.updated)}</small></span>${c.unread ? `<span class="unread-count" aria-label="${c.unread} messages non lus">${c.unread}</span>` : ''}</a>`,
-        )
-        .join('')
-    : '<p class="dm-empty-list">Vos conversations apparaîtront ici après le premier message.</p>';
+  const html = !inboxLoaded
+    ? inboxError
+      ? '<p class="dm-empty-list">Utilisez Actualiser pour réessayer.</p>'
+      : loadingPlaceholder('Chargement des conversations…', 2)
+    : inbox.length
+      ? inbox
+          .map(
+            (c) =>
+              `<a href="#/messages?c=${c.id}" class="dm-conversation ${c.id === activeId ? 'selected' : ''}" ${c.id === activeId ? 'aria-current="page"' : ''}>${ui.avatar(c.peer)}<span class="dm-summary"><strong>${esc(c.peer.name)}</strong><span>${c.mine ? 'Vous : ' : ''}${esc(c.preview)}</span><small>${date(c.updated)}</small></span>${c.unread ? `<span class="unread-count" aria-label="${c.unread} messages non lus">${c.unread}</span>` : ''}</a>`,
+          )
+          .join('')
+      : '<p class="dm-empty-list">Vos conversations apparaîtront ici après le premier message.</p>';
   if (list.dataset.rendered === html) return;
   const focused = document.activeElement?.closest('.dm-conversation'),
     focusedHref = list.contains(focused) ? focused.getAttribute('href') : null;
@@ -235,8 +263,9 @@ export async function openContact(input) {
 }
 async function directory() {
   const serial = epoch;
-  status('');
+  status('Chargement des habitants…');
   const residents = await allPages('residents', 'residents');
+  status('');
   if (serial !== epoch) return;
   ui.modal(
     'Nouveau message',

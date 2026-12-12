@@ -13,7 +13,7 @@ const changeSource = source.slice(
 );
 const visualSource = source.slice(
   source.indexOf('function visual('),
-  source.indexOf('async function loadPhotos('),
+  source.indexOf('function loadPhotos('),
 );
 const removeSource = source.slice(
   source.indexOf("    if (action === 'remove-photo'"),

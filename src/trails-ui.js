@@ -49,7 +49,7 @@ const trailPhoto = (photo) =>
   photo === 'sample:forest' || photo === 'sample:mountain' ? null : photo;
 const visual = (p) => {
   const src = imageSrc(trailPhoto(p.photo));
-  return `<span class="post-visual">${cardArt(defaultArt('trails', p.activity === 'VTT' ? 'VTT' : 'Marche'))}${src ? `<img class="post-photo" alt="" src="${esc(src)}">` : ''}</span>`;
+  return `<span class="post-visual">${cardArt(defaultArt('trails', p.activity === 'VTT' ? 'VTT' : 'Marche'))}${src ? `<img class="post-photo" loading="lazy" decoding="async" alt="" src="${esc(src)}">` : ''}</span>`;
 };
 const byId = (id) => details.get(id) || items.find((p) => p.id === id);
 const savedPack = (id) => savedPacks.find((p) => p.trail.id === id);

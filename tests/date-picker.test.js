@@ -32,6 +32,7 @@ function fixture() {
   };
   const context = vm.createContext({
     isExpired,
+    listLoading: () => false,
     document,
     $: (selector) => nodes[selector],
     tripResults,

@@ -12,16 +12,15 @@
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./resident.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
-  <div id="app"></div>
+  <div id="app"><main class="startup-loading" role="status"><h1>Prémeyzel · Entre voisins</h1><p>Chargement du village…</p><div class="skeleton-list" aria-hidden="true"><div class="skeleton-card"><span></span><span></span><span></span></div></div></main></div>
   <div id="modal-root"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <noscript><p>Activez JavaScript pour découvrir l’application de Prémeyzel.</p></noscript>
-  <script src="./vendor/leaflet/leaflet.js"></script>
   <script type="module" src="./start.js"></script>
 </body>
 </html>

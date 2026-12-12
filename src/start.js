@@ -1,8 +1,12 @@
-// HTML, styles and Leaflet load before this module. If the offline worker changes
+// HTML and styles load before this module. If the offline worker changes
 // during startup, reload the whole shell before importing the application so its
 // scripts cannot run with styles from the previous release (including map sizes).
 let reloadShell = false;
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !navigator.serviceWorker.controller) {
+  // A first visit already has fresh network assets: install offline support in
+  // the background instead of delaying the app for every map and sample file.
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
+} else if ('serviceWorker' in navigator) {
   const previousController = navigator.serviceWorker.controller;
   const controllerChanged = () => {
     if (previousController && navigator.serviceWorker.controller !== previousController)

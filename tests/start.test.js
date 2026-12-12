@@ -89,3 +89,12 @@ test('browsers without service workers can still open the app', async () => {
   });
   assert.equal(launches, 1);
 });
+
+test('a first visit launches even if offline installation has not finished registering', async () => {
+  let launches = 0;
+  await vm.runInNewContext(`(async () => {${source}\n})()`, {
+    navigator: { serviceWorker: { controller: null, register: () => new Promise(() => {}) } },
+    launch: () => launches++,
+  });
+  assert.equal(launches, 1);
+});

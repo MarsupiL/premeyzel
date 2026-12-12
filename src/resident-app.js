@@ -1,3 +1,4 @@
+import { loadingPlaceholder } from './loading-ui.js';
 import { isExpired, expiryTime } from './post-expiry.js';
 import { escapeHTML as esc } from './html.js';
 import { normalizeSearch } from './search.js';
@@ -30,13 +31,9 @@ import { villageArt, cardArt } from './art.js';
 import { defaultArt, preparePhoto, photoSource } from './photos.js';
 import { API_BASE, request, allPages, sessionGeneration, isSessionChange } from './api-client.js';
 import { initializeAuth, authConfig, currentAccount, signIn, signOut } from './auth.js';
-import { mountTrails, unmountTrails, requestTrailCompose } from './trails-ui.js';
+import { mountTrails, unmountTrails, requestTrailCompose } from './lazy-trails.js';
 import { setTrailAccount, claimLegacyTrails, hasLegacyTrails } from './trail-api.js';
 
-const stylesheet = document.createElement('link');
-stylesheet.rel = 'stylesheet';
-stylesheet.href = './resident.css';
-document.head.append(stylesheet);
 const $ = (s) => document.querySelector(s);
 
 const AD_CATEGORIES = [
@@ -74,8 +71,49 @@ let user = null,
   focusBeforeDialog = null,
   refreshing = null,
   installPrompt = null;
+const loadedLists = new Set();
+const listUpdated = new Map();
+const listRequests = new Map();
+function fetchList(kind) {
+  if (listRequests.has(kind)) return listRequests.get(kind);
+  const task = allPages(
+    kind === 'members' ? 'admin/users' : 'posts?kind=' + kind,
+    kind === 'members' ? 'users' : 'posts',
+  ).finally(() => {
+    if (listRequests.get(kind) === task) listRequests.delete(kind);
+  });
+  listRequests.set(kind, task);
+  return task;
+}
+function neededLists(page = route()) {
+  if (['compte', 'connexion', 'admin'].includes(page) && user)
+    return ['events', 'ads', 'trips', ...(page === 'admin' && isAdmin() ? ['members'] : [])];
+  return (
+    {
+      accueil: ['events'],
+      evenements: ['events'],
+      annonces: user ? ['ads'] : [],
+      trajets: user ? ['trips'] : [],
+    }[page] || []
+  );
+}
+const listLoading = (kind) => !loadedLists.has(kind) && navigator.onLine && !loadError;
 const imageURLs = new Map();
 const imageLoads = new Map();
+const startedPhotos = new WeakSet();
+const photoObserver =
+  typeof IntersectionObserver === 'undefined'
+    ? null
+    : new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries)
+            if (entry.isIntersecting) {
+              photoObserver.unobserve(entry.target);
+              loadPhoto(entry.target);
+            }
+        },
+        { rootMargin: '200px' },
+      );
 let profileDraft = null;
 let renderedAccount = '';
 let tripExpiryTimer = null;
@@ -127,6 +165,7 @@ function toast(message) {
   toast.timer = setTimeout(() => $('#toast').classList.remove('visible'), 6000);
 }
 function clearPhotos() {
+  photoObserver?.disconnect();
   for (const url of imageURLs.values()) URL.revokeObjectURL(url);
   imageURLs.clear();
   imageLoads.clear();
@@ -138,38 +177,50 @@ function visual(post, kind) {
       (photo.startsWith('data:image/jpeg;') || photo.startsWith('sample:'))
         ? photoSource(photo)
         : null;
-  return `<span class="post-visual">${cardArt(defaultArt(kind, post.category))}${local ? `<img class="post-photo" alt="" src="${esc(local)}">` : photo?.startsWith(API_BASE + '/api/posts/') ? `<img class="post-photo" alt="" data-private-photo="${esc(photo)}">` : ''}</span>`;
+  return `<span class="post-visual">${cardArt(defaultArt(kind, post.category))}${local ? `<img class="post-photo" loading="lazy" decoding="async" alt="" src="${esc(local)}">` : photo?.startsWith(API_BASE + '/api/posts/') ? `<img class="post-photo" alt="" data-private-photo="${esc(photo)}">` : ''}</span>`;
 }
-async function loadPhotos() {
-  const account = user?.id;
+function loadPhotos() {
+  // Rebuild observation from live nodes so removed cards are not retained.
+  photoObserver?.disconnect();
   for (const img of document.querySelectorAll('[data-private-photo]')) {
-    const url = img.dataset.privatePhoto;
-    try {
-      let object = imageURLs.get(url);
-      if (!object) {
-        if (!imageLoads.has(url)) {
-          const serial = sessionGeneration();
-          const loading = request(url.slice((API_BASE + '/api/').length), { blob: true })
-            .then((blob) => {
-              if (serial !== sessionGeneration() || account !== user?.id) return null;
-              const objectURL = URL.createObjectURL(blob);
-              imageURLs.set(url, objectURL);
-              return objectURL;
-            })
-            .finally(() => {
-              if (imageLoads.get(url) === loading) imageLoads.delete(url);
-            });
-          imageLoads.set(url, loading);
-        }
-        object = await imageLoads.get(url);
-      }
-      if (!object || account !== user?.id) return;
-      if (img.isConnected) img.src = object;
-    } catch {
-      if (img.isConnected) img.remove();
-    }
+    if (startedPhotos.has(img)) continue;
+    img.decoding = 'async';
+    if (!photoObserver || img.closest('.profile-button, .profile-summary, #profile-photo-preview'))
+      loadPhoto(img);
+    else photoObserver.observe(img);
   }
 }
+async function loadPhoto(img) {
+  if (!img.isConnected || startedPhotos.has(img)) return;
+  startedPhotos.add(img);
+  const account = user?.id;
+  const url = img.dataset.privatePhoto;
+  try {
+    let object = imageURLs.get(url);
+    if (!object) {
+      if (!imageLoads.has(url)) {
+        const serial = sessionGeneration();
+        const loading = request(url.slice((API_BASE + '/api/').length), { blob: true })
+          .then((blob) => {
+            if (serial !== sessionGeneration() || account !== user?.id) return null;
+            const objectURL = URL.createObjectURL(blob);
+            imageURLs.set(url, objectURL);
+            return objectURL;
+          })
+          .finally(() => {
+            if (imageLoads.get(url) === loading) imageLoads.delete(url);
+          });
+        imageLoads.set(url, loading);
+      }
+      object = await imageLoads.get(url);
+    }
+    if (!object || account !== user?.id) return;
+    if (img.isConnected) img.src = object;
+  } catch {
+    if (img.isConnected) img.remove();
+  }
+}
+
 function canManage(post) {
   return !!user && post.canManage;
 }
@@ -180,7 +231,7 @@ function currentTripView() {
       filter,
       query,
       date: tripDate,
-      loading: loading || (!!tripDate && filteredTripDate !== tripDate),
+      loading: listLoading('trips') || (!!tripDate && filteredTripDate !== tripDate),
     },
   ];
 }
@@ -190,6 +241,21 @@ function updateTripResults() {
   $('#trip-results').innerHTML = loadError
     ? `<div class="notice warning" role="alert"><span>${esc(loadError)}</span><button class="btn secondary" data-action="refresh">Réessayer</button></div>`
     : tripResults(...currentTripView());
+}
+function updateVisibleResults() {
+  if ($('dialog[open]')) return false;
+  if (route() === 'trajets' && $('#trip-results')) {
+    updateTripResults();
+    return true;
+  }
+  if (['evenements', 'annonces'].includes(route()) && $('#publication-results')) {
+    $('#publication-results').innerHTML = loadError
+      ? `<p class="notice warning" role="alert">${esc(loadError)}</p><button class="btn secondary" data-action="refresh">Réessayer</button>`
+      : listResults(route() === 'evenements' ? 'events' : 'ads');
+    loadPhotos();
+    return true;
+  }
+  return false;
 }
 function removeExpiredPosts() {
   const expired = [...events, ...ads, ...trips, ...filteredTrips].filter((p) => isExpired(p));
@@ -235,7 +301,7 @@ function render() {
  <main id="main" tabindex="-1">${authConfig() && !authConfig().accountsEnabled ? '<p class="notice warning" role="status">Aperçu de la prochaine version · les inscriptions ne sont pas encore ouvertes.</p>' : ''}${loadError ? `<div class="notice warning" role="alert"><span>${esc(loadError)}</span><button class="btn secondary" data-action="refresh">Réessayer</button></div>` : ''}${!navigator.onLine ? '<p class="notice">Hors connexion · la connexion et les publications nécessitent Internet.</p>' : ''}${page(r)}</main></div>
  <nav class="mobile-nav" aria-label="Navigation mobile">${navs.map(([key, i, label]) => `<a href="#/${key}" ${r === key ? 'aria-current="page"' : ''}>${icon(i)}<span>${key === 'annonces' ? 'Annonces' : key === 'accueil' ? 'Village' : label}</span></a>`).join('')}</nav>`;
   if (r === 'messages' && user) mountMessages($('#messages-app'));
-  if (user && r !== 'messages') refreshInbox();
+  if (user && r !== 'messages') refreshInbox(false);
   if (r === 'balades')
     mountTrails($('#trails-app'), {
       authorName: firstName(),
@@ -244,8 +310,8 @@ function render() {
       onRequireAuth: () => (location.hash = '#/connexion'),
     });
   mountEmailForm(async (message) => {
-    await refreshData(false);
     location.hash = takeNotificationDestination() || '#/compte';
+    refreshData();
     render();
     if (message) toast(message);
   });
@@ -278,7 +344,7 @@ function loginPage() {
   const config = authConfig(),
     available = config?.accountsEnabled && config?.configured;
   if (user && authMode() !== 'reset') return accountPage();
-  return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow">PRÉMEYZEL · ENTRE VOISINS</p><h1>Le village commence<br>avec vous.</h1><p>Un compte pour partager un événement, proposer un coup de main ou faire découvrir votre chemin préféré.</p><div class="auth-art">${villageArt()}</div><div class="auth-benefits"><span>${icon('calendar')}Des occasions de se retrouver</span><span>${icon('tag')}Des choses utiles à partager</span><span>${icon('trail')}Des chemins à découvrir</span></div></div><div class="auth-panel"><span class="auth-symbol">${icon('users')}</span><h2>Bienvenue entre voisins</h2><p>Créez votre compte ou retrouvez-le en quelques instants.</p><div class="social-buttons"><button class="social-button" data-action="sign-in" data-provider="google" ${!available || !config?.providers.google ? 'disabled' : ''}>${googleIcon()}<span>Continuer avec Google</span></button></div>${!available ? '<p class="notice soft">Le service de connexion est momentanément indisponible.</p>' : ''}<p id="auth-error" class="form-error" role="alert">${esc(authError)}</p>${emailForm()}<p class="fine">Votre nom accompagne vos publications. Votre adresse e-mail n’est pas affichée aux autres habitants. <a href="./confidentialite.html">En savoir plus</a></p><a class="text-link" href="#/accueil">Continuer la visite sans compte</a><div class="auth-admin"><a href="${API_BASE}/admin" target="_blank" rel="noopener">Accès administrateur existant</a></div></div></section>`;
+  return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow">PRÉMEYZEL · ENTRE VOISINS</p><h1>Le village commence<br>avec vous.</h1><p>Un compte pour partager un événement, proposer un coup de main ou faire découvrir votre chemin préféré.</p><div class="auth-art">${villageArt()}</div><div class="auth-benefits"><span>${icon('calendar')}Des occasions de se retrouver</span><span>${icon('tag')}Des choses utiles à partager</span><span>${icon('trail')}Des chemins à découvrir</span></div></div><div class="auth-panel"><span class="auth-symbol">${icon('users')}</span><h2>Bienvenue entre voisins</h2><p>Créez votre compte ou retrouvez-le en quelques instants.</p><div class="social-buttons"><button class="social-button" data-action="sign-in" data-provider="google" ${!available || !config?.providers.google ? 'disabled' : ''}>${googleIcon()}<span>Continuer avec Google</span></button></div>${!config && loading ? loadingPlaceholder('Connexion à votre compte…', 1) : !available ? '<p class="notice soft">Le service de connexion est momentanément indisponible.</p>' : ''}<p id="auth-error" class="form-error" role="alert">${esc(authError)}</p>${emailForm()}<p class="fine">Votre nom accompagne vos publications. Votre adresse e-mail n’est pas affichée aux autres habitants. <a href="./confidentialite.html">En savoir plus</a></p><a class="text-link" href="#/accueil">Continuer la visite sans compte</a><div class="auth-admin"><a href="${API_BASE}/admin" target="_blank" rel="noopener">Accès administrateur existant</a></div></div></section>`;
 }
 function homePage() {
   return `<section class="hero"><div class="hero-copy"><span class="hero-label">${icon('pin')}AIN · BUGEY SUD</span><h1>La vie est plus belle<br><em>entre voisins.</em></h1>${publish('', 'Partager quelque chose')}<span class="hero-footnote">Bienvenue ${user ? esc(firstName()) : 'à Prémeyzel'} ${icon('sun')}</span></div><div class="hero-art">${villageArt()}<span class="art-caption">Notre coin de nature, notre coin de vie.</span></div></section><div class="quick-links">${[
@@ -294,8 +360,8 @@ function homePage() {
     .join(
       '',
     )}</div><div class="section-heading"><div><h2>Les rendez-vous du village</h2><p>Des occasions de se retrouver.</p></div><a class="text-link" href="#/evenements">Voir l’agenda</a></div>${
-    loading
-      ? '<p class="notice">Chargement de l’agenda…</p>'
+    listLoading('events')
+      ? loadingPlaceholder('Chargement de l’agenda…')
       : events.length
         ? `<div class="event-grid">${events
             .slice(0, 3)
@@ -308,7 +374,7 @@ function postCard(p) {
   const event = p.kind === 'events';
   return `<article class="card ${event ? 'event-card' : 'ad-card'}"><button class="card-image" data-action="detail" data-id="${p.id}" aria-label="Voir ${esc(p.title)}">${visual(p, p.kind)}<span class="image-badge">${badge(p.category)}</span></button><div class="card-body">${!event ? `<div class="price">${esc(p.price || 'À convenir')}</div>` : ''}<h3><button class="title-button" data-action="detail" data-id="${p.id}">${esc(p.title)}</button></h3>${event ? `<p class="meta">${icon('calendar')}${dateText(p.date)} · ${p.date.includes('T') ? esc(p.date.split('T')[1]) : 'Horaire à préciser'}</p>` : `<p class="ad-excerpt">${esc(p.description)}</p>`}<p class="meta">${icon('pin')}${esc(p.location)}</p><div class="card-footer"><span class="author">${esc(p.authorName || 'Un habitant')}${p.mine ? ' · Vous' : ''}</span>${event ? `<span class="availability">${p.capacity ? Math.max(0, p.capacity - p.used) + ' places libres' : 'Ouvert à tous'}</span>` : canManage(p) ? badge('Gérer', 'plain') : ''}</div></div></article>`;
 }
-function listPage(kind) {
+function listResults(kind) {
   const source = kind === 'events' ? events : ads,
     posts = source.filter(
       (p) =>
@@ -317,7 +383,10 @@ function listPage(kind) {
           normalizeSearch(query),
         ),
     );
-  return `${kind === 'events' ? title('SE RETROUVER', 'Les rendez-vous du village', '', publish(kind, 'Proposer un événement')) : title('ÇA PEUT SERVIR', 'Les petites annonces', '', publish(kind, 'Déposer une annonce'))}<label class="search-box">${icon('search')}<span class="sr-only">Rechercher</span><input id="search" type="search" placeholder="Rechercher…" value="${esc(query)}"></label><div class="filters">${['Tout', ...(kind === 'events' ? EVENT_CATEGORIES : AD_CATEGORIES)].map((value) => `<button class="chip ${filter === value ? 'selected' : ''}" data-action="filter" data-value="${esc(value)}" aria-pressed="${filter === value}">${value}</button>`).join('')}</div><p class="results-count" role="status">${posts.length} publication${posts.length > 1 ? 's' : ''}</p>${loading ? '<p class="notice">Chargement des publications…</p>' : posts.length ? `<div class="${kind === 'events' ? 'event' : 'ad'}-grid">${posts.map(postCard).join('')}</div>` : normalizeSearch(query) || filter !== 'Tout' ? `<div class="empty">${icon('search')}<h3>Aucune publication ne correspond</h3><p>Essayez un autre mot ou retirez les filtres.</p><button class="btn secondary" data-action="reset-search">Effacer la recherche et les filtres</button></div>` : empty('À vous de commencer', 'La prochaine bonne idée peut être la vôtre.')}`;
+  return `<p class="results-count" role="status">${listLoading(kind) ? 'Chargement…' : posts.length + ' publication' + (posts.length > 1 ? 's' : '')}</p>${listLoading(kind) ? loadingPlaceholder('Chargement des publications…') : posts.length ? `<div class="${kind === 'events' ? 'event' : 'ad'}-grid">${posts.map(postCard).join('')}</div>` : normalizeSearch(query) || filter !== 'Tout' ? `<div class="empty">${icon('search')}<h3>Aucune publication ne correspond</h3><p>Essayez un autre mot ou retirez les filtres.</p><button class="btn secondary" data-action="reset-search">Effacer la recherche et les filtres</button></div>` : empty('À vous de commencer', 'La prochaine bonne idée peut être la vôtre.')}`;
+}
+function listPage(kind) {
+  return `${kind === 'events' ? title('SE RETROUVER', 'Les rendez-vous du village', '', publish(kind, 'Proposer un événement')) : title('ÇA PEUT SERVIR', 'Les petites annonces', '', publish(kind, 'Déposer une annonce'))}<label class="search-box">${icon('search')}<span class="sr-only">Rechercher</span><input id="search" type="search" placeholder="Rechercher…" value="${esc(query)}"></label><div class="filters">${['Tout', ...(kind === 'events' ? EVENT_CATEGORIES : AD_CATEGORIES)].map((value) => `<button class="chip ${filter === value ? 'selected' : ''}" data-action="filter" data-value="${esc(value)}" aria-pressed="${filter === value}">${value}</button>`).join('')}</div><div id="publication-results">${listResults(kind)}</div>`;
 }
 function accountPage() {
   return `${title('MON COIN DU VILLAGE', 'Bonjour ' + esc(firstName()), '')}<section class="account-card"><div><h2>${esc(user.name)}</h2>${badge(roleName(user.role))}</div><button class="btn secondary" data-action="sign-out">${icon('logout')}Me déconnecter</button></section>${profileSection()}${pushSettings()}${hasLegacyTrails() ? '<section class="activity-section"><h2>Vos parcours du pilote</h2><p>Rattachez les parcours créés avec ce navigateur à votre compte pour les gérer aussi depuis vos autres appareils.</p><button class="btn secondary" data-action="claim-trails">Rattacher mes anciens parcours</button></section>' : ''}<section class="activity-section"><div class="section-heading"><h2>Mes publications</h2>${publish('', 'Publier')}</div>${
@@ -327,17 +396,18 @@ function accountPage() {
         (p) =>
           `<div class="activity-row"><div><strong>${esc(p.title)}</strong><span>${p.kind === 'events' ? 'Événement' : p.kind === 'trips' ? 'Trajet' : 'Annonce'}</span></div><button class="btn secondary" data-action="detail" data-id="${p.id}">Gérer</button></div>`,
       )
-      .join('') || '<p>Aucune publication pour le moment.</p>'
+      .join('') ||
+    (neededLists().some(listLoading)
+      ? loadingPlaceholder('Chargement des publications…')
+      : '<p>Aucune publication pour le moment.</p>')
   }<p><a href="#/balades" class="text-link">Retrouver et gérer mes parcours</a></p></section>${isAdmin() ? '<a class="btn primary" href="#/admin">Administrer le village</a>' : ''}`;
 }
 function profileSection() {
   return `<section class="activity-section profile-section" aria-labelledby="profile-heading"><div class="section-heading"><div><h2 id="profile-heading">Mon profil</h2></div><button class="btn secondary" data-action="edit-profile">${icon('edit')}Modifier mon profil</button></div><div class="profile-summary">${avatar(user, 'large')}<div><strong>${esc(user.name)}</strong><p>Votre photo est visible par les habitants connectés.</p></div></div><a class="text-link" href="#/messages">${icon('chat')}Retrouver mes messages</a></section>`;
 }
-async function profileDialog() {
-  const serial = ++detailRequest,
-    account = await currentAccount();
-  if (serial !== detailRequest) return;
-  user = account;
+function profileDialog() {
+  ++detailRequest;
+  // Use the verified account already in memory; saves still check its revision.
   if (!user) {
     location.hash = '#/connexion';
     return;
@@ -359,7 +429,7 @@ function adminPage() {
     .map(([n, l]) => `<div><strong>${n}</strong><span>${l}</span></div>`)
     .join(
       '',
-    )}</div><section class="activity-section"><div class="section-heading"><div><h2>Comptes et rôles</h2><p>Chaque nouvel inscrit est habitant. Le compte propriétaire reste protégé.</p></div><button class="btn secondary" data-action="refresh">Actualiser</button></div><div class="member-list">${members.map((m) => `<article class="member-row">${avatar(m)}<div class="member-identity"><h3>${esc(m.name)}</h3><p>${esc(m.email)}</p></div>${badge(roleName(m.role), m.role === 'member' ? 'plain' : '')}${m.role === 'owner' ? '<span class="role-protected">Compte protégé</span>' : m.id === user.id ? '<span class="role-protected">Votre compte</span>' : `<button class="btn secondary small" data-action="change-role" data-id="${esc(m.id)}">${m.role === 'admin' ? 'Retirer le rôle admin' : 'Nommer admin'}</button>`}</article>`).join('') || '<p>Aucun compte à afficher pour le moment.</p>'}</div></section><section class="activity-section"><h2>Publications</h2><p><a href="#/balades" class="btn secondary">Gérer les parcours</a></p>${[...events, ...ads, ...trips].map((p) => `<div class="activity-row"><div><strong>${esc(p.title)}</strong><span>${p.kind === 'events' ? 'Événement' : p.kind === 'trips' ? 'Trajet' : 'Annonce'} · ${esc(p.authorName)}</span></div><button class="btn secondary" data-action="detail" data-id="${p.id}">Modifier ou retirer</button></div>`).join('') || '<p>Les publications des habitants apparaîtront ici.</p>'}</section>`;
+    )}</div><section class="activity-section"><div class="section-heading"><div><h2>Comptes et rôles</h2><p>Chaque nouvel inscrit est habitant. Le compte propriétaire reste protégé.</p></div><button class="btn secondary" data-action="refresh">Actualiser</button></div><div class="member-list">${listLoading('members') ? loadingPlaceholder('Chargement des comptes…') : members.map((m) => `<article class="member-row">${avatar(m)}<div class="member-identity"><h3>${esc(m.name)}</h3><p>${esc(m.email)}</p></div>${badge(roleName(m.role), m.role === 'member' ? 'plain' : '')}${m.role === 'owner' ? '<span class="role-protected">Compte protégé</span>' : m.id === user.id ? '<span class="role-protected">Votre compte</span>' : `<button class="btn secondary small" data-action="change-role" data-id="${esc(m.id)}">${m.role === 'admin' ? 'Retirer le rôle admin' : 'Nommer admin'}</button>`}</article>`).join('') || '<p>Aucun compte à afficher pour le moment.</p>'}</div></section><section class="activity-section"><h2>Publications</h2><p><a href="#/balades" class="btn secondary">Gérer les parcours</a></p>${[...events, ...ads, ...trips].map((p) => `<div class="activity-row"><div><strong>${esc(p.title)}</strong><span>${p.kind === 'events' ? 'Événement' : p.kind === 'trips' ? 'Trajet' : 'Annonce'} · ${esc(p.authorName)}</span></div><button class="btn secondary" data-action="detail" data-id="${p.id}">Modifier ou retirer</button></div>`).join('') || '<p>Les publications des habitants apparaîtront ici.</p>'}</section>`;
 }
 function privacyPage() {
   return `${title('EN CONFIANCE', 'Vos données personnelles', 'Les informations utilisées par l’application.')}<article class="privacy-copy"><p>Consultez la <a href="./confidentialite.html">politique de confidentialité</a> pour connaître les données utilisées, leur visibilité, leur conservation et les modalités de demande de suppression.</p><p>Contact : <a href="mailto:marsupil@gmail.com">marsupil@gmail.com</a>.</p></article>`;
@@ -436,7 +506,7 @@ async function detail(id, expectedHash = '') {
 }
 async function openLinkedEvent() {
   const hash = notificationDestination(location.hash);
-  if (loading || !hash.startsWith('#/evenements?event=')) return;
+  if (listLoading('events') || !hash.startsWith('#/evenements?event=')) return;
   if (linkedEvent === hash) return;
   linkedEvent = hash;
   const expected = location.hash;
@@ -538,6 +608,9 @@ function roleDialog(id) {
 function clearSessionUI() {
   clearFeedbackDraft();
   user = null;
+  loadedLists.clear();
+  listUpdated.clear();
+  listRequests.clear();
   events = [];
   ads = [];
   trips = [];
@@ -571,47 +644,67 @@ function scheduleTripExpiry() {
     Math.max(50, Math.min(2147483647, next - Date.now() + 50)),
   );
 }
-function refreshData(redraw = true) {
+function refreshData(redraw = true, force = true) {
   const serial = sessionGeneration();
-  if (refreshing?.serial === serial) {
+  if (refreshing?.serial === serial && refreshing.page === route()) {
     refreshing.redraw ||= redraw;
     return refreshing.promise;
   }
-  const job = { serial, redraw, date: tripDate };
+  const job = { serial, redraw, date: tripDate, page: route() };
   refreshing = job;
   job.promise = (async () => {
     try {
-      const previous = user?.id,
-        next = await currentAccount();
+      const next = await currentAccount();
       if (serial !== sessionGeneration()) return;
+      const previous = user?.id;
       if (previous !== next?.id) clearSessionUI();
       user = next;
+      // Make the account and its photo available before unrelated lists finish.
+      if (previous !== user?.id && job.redraw && !hasActiveInput()) render();
       job.date = tripDate;
+      const kinds = neededLists(job.page);
       const results = await Promise.allSettled([
-        allPages('posts?kind=events', 'posts'),
-        user ? allPages('posts?kind=ads', 'posts') : Promise.resolve([]),
-        user ? allPages('posts?kind=trips', 'posts') : Promise.resolve([]),
-        isAdmin() ? allPages('admin/users', 'users') : Promise.resolve([]),
-        user && job.date
-          ? allPages('posts?kind=trips&date=' + encodeURIComponent(job.date), 'posts')
-          : Promise.resolve([]),
+        ...kinds.map(async (kind) => {
+          if (!force && Date.now() - (listUpdated.get(kind) || 0) < 30000) return;
+          try {
+            const rows = await fetchList(kind);
+            if (serial !== sessionGeneration()) return;
+            if (kind === 'events') events = rows.sort((a, b) => a.date.localeCompare(b.date));
+            if (kind === 'ads') ads = rows;
+            if (kind === 'trips') trips = rows;
+            if (kind === 'members') members = rows;
+            listUpdated.set(kind, Date.now());
+          } finally {
+            if (serial === sessionGeneration()) loadedLists.add(kind);
+          }
+        }),
+        (async () => {
+          if (!user || !job.date || job.page !== 'trajets') return;
+          const rows = await allPages(
+            'posts?kind=trips&date=' + encodeURIComponent(job.date),
+            'posts',
+          );
+          if (serial === sessionGeneration() && job.date === tripDate) {
+            filteredTrips = rows;
+            filteredTripDate = job.date;
+          }
+        })(),
       ]);
       if (serial !== sessionGeneration()) return;
-      [events, ads, trips, members] = results.map((r, i) =>
-        r.status === 'fulfilled' ? r.value : [events, ads, trips, members][i],
-      );
-      // Village-local ISO dates sort chronologically, including optional event times.
-      events.sort((a, b) => a.date.localeCompare(b.date));
-      if (job.date === tripDate) {
-        filteredTrips = results[4].status === 'fulfilled' ? results[4].value : [];
+      if (job.date === tripDate && filteredTripDate !== job.date) {
+        filteredTrips = [];
         filteredTripDate = job.date;
       }
       const failed = results.find((r) => r.status === 'rejected');
-      loadError = failed && authConfig()?.accountsEnabled ? failed.reason.message : '';
+      if (refreshing === job)
+        loadError = failed && authConfig()?.accountsEnabled ? failed.reason.message : '';
     } catch (error) {
       if (serial === sessionGeneration() && !isSessionChange(error)) {
-        if (error.status === 401 || error.status === 403) clearSessionUI();
-        loadError = error.message;
+        if (error.status === 401 || error.status === 403) {
+          clearSessionUI();
+          render();
+        }
+        if (refreshing === job) loadError = error.message;
       }
     } finally {
       if (refreshing === job) {
@@ -620,7 +713,10 @@ function refreshData(redraw = true) {
           loading = false;
           scheduleTripExpiry();
           if (job.date !== tripDate) refreshData(job.redraw);
-          if (job.redraw) render();
+          if (job.redraw) {
+            if (hasActiveInput()) updateVisibleResults();
+            else if (route() !== 'balades') render();
+          }
         }
       }
     }
@@ -918,6 +1014,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'search') {
     const cursor = e.target.selectionStart;
     query = e.target.value;
+    if (updateVisibleResults()) return;
     render();
     $('#search')?.focus();
     try {
@@ -961,7 +1058,7 @@ window.addEventListener('hashchange', () => {
   render();
   window.scrollTo({ top: 0, behavior: 'instant' });
   $('#main').focus({ preventScroll: true });
-  if (route() === 'admin') refreshData();
+  if (authConfig()) refreshData(true, false);
 });
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
@@ -971,17 +1068,17 @@ function hasActiveInput() {
   return (
     !!document.querySelector('dialog[open]') ||
     ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) ||
-    route() === 'messages'
+    (route() === 'messages' && !!$('#messages-app'))
   );
 }
 window.addEventListener('online', () => {
   if (!authConfig()) initializeResidentSession();
-  else refreshData(!hasActiveInput());
+  else refreshData(!hasActiveInput(), false);
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     if (removeExpiredPosts() && !hasActiveInput()) render();
-    refreshData(!hasActiveInput());
+    refreshData(!hasActiveInput(), false);
   }
 });
 window.addEventListener('offline', () => {

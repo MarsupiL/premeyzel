@@ -50,6 +50,7 @@ function fixture({
     visual: () => '',
     badge: () => '',
     canManage: () => false,
+    listLoading: () => false,
     isSessionChange: (error) => error.code === 'SESSION_CHANGED',
   };
   vm.createContext(context);

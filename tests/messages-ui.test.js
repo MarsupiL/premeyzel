@@ -1,3 +1,4 @@
+import { loadingPlaceholder } from '../src/loading-ui.js';
 import { escapeHTML as esc } from '../src/html.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,6 +22,7 @@ function fixture({ failSend = false } = {}) {
     };
   const textarea = {
     value: 'Bonjour Alice',
+    closest: () => null,
     disabled: false,
     focus() {
       focus.push({ disabled: this.disabled });
@@ -79,6 +81,7 @@ function fixture({ failSend = false } = {}) {
   const message = { seq: 1, mine: true, body: 'Bonjour Alice', created: '2026-11-20T10:00:00Z' };
   const context = {
     esc,
+    loadingPlaceholder,
     normalizeSearch,
     updateAppBadge: (count) => badges.push(count),
     document,
@@ -340,4 +343,24 @@ test('removing a message reference changes its retry key and does not modify a p
   finish({ message: { seq: 2, body: 'Sent', mine: true, created: Date.now() } });
   pending.api.setRequest(async () => ({ peer: { name: 'Alice' }, messages: [], nextBefore: null }));
   await sending;
+});
+
+test('simultaneous inbox refreshes share one request and rendering reuses recent results', async () => {
+  const f = fixture();
+  let resolve,
+    calls = 0;
+  f.api.setPages(() => {
+    calls++;
+    return new Promise((done) => {
+      resolve = done;
+    });
+  });
+  const first = f.api.refreshInbox();
+  const second = f.api.refreshInbox();
+  assert.equal(first, second);
+  assert.equal(calls, 1);
+  resolve([]);
+  await first;
+  await f.api.refreshInbox(false);
+  assert.equal(calls, 1);
 });

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../src/resident-app.js', import.meta.url), 'utf8');
 test('losing reception never remounts the trail map or destroys its GPS watch', () => {
   const from = source.indexOf("window.addEventListener('offline',"),
-    to = source.indexOf('\nlet authSubject;', from);
+    to = source.indexOf("window.addEventListener('storage',", from);
   let offline,
     page = 'balades';
   const calls = [];
@@ -60,6 +60,9 @@ function fixture(id) {
       }
     },
     location,
+    clearPhotos() {},
+    clearProfilePreview() {},
+    rememberProfile() {},
     request: async (path, options) => {
       calls.push({ path, options });
       return new Promise((resolve) => {

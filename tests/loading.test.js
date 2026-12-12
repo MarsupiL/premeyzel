@@ -117,7 +117,7 @@ test('private photos wait for visibility, load independently, and cannot survive
     },
   };
   vm.runInNewContext(
-    "let user={id:'alice'};" +
+    "let user={id:'alice'},photoGeneration=0;" +
       resident.slice(
         resident.indexOf('const imageURLs ='),
         resident.indexOf('let profileDraft ='),

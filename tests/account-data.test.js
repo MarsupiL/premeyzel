@@ -22,6 +22,10 @@ function fixture() {
   const snapshots = [];
   let timer = null;
   const context = {
+    $: () => null,
+    profilePreview: () => null,
+    rememberProfile() {},
+    clearProfilePreview() {},
     isExpired,
     expiryTime,
     route: () => page,

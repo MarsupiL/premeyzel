@@ -1,3 +1,11 @@
+import {
+  profilePreview,
+  rememberProfile,
+  cachedProfilePhoto,
+  rememberProfilePhoto,
+  clearProfilePreview,
+  profileSessionMatches,
+} from './profile-cache.js';
 import { loadingPlaceholder } from './loading-ui.js';
 import { isExpired, expiryTime } from './post-expiry.js';
 import { escapeHTML as esc } from './html.js';
@@ -98,6 +106,7 @@ function neededLists(page = route()) {
   );
 }
 const listLoading = (kind) => !loadedLists.has(kind) && navigator.onLine && !loadError;
+let photoGeneration = 0;
 const imageURLs = new Map();
 const imageLoads = new Map();
 const startedPhotos = new WeakSet();
@@ -122,9 +131,11 @@ let detailRequest = 0,
 function avatar(person, cls = '') {
   const photo = person?.photo,
     initial = person?.name?.trim().slice(0, 1).toUpperCase() || '?';
-  const local = typeof photo === 'string' && photo.startsWith('data:image/jpeg;base64,');
+  const local =
+    cachedProfilePhoto(person) ||
+    (typeof photo === 'string' && photo.startsWith('data:image/jpeg;base64,') ? photo : '');
   const remote = typeof photo === 'string' && photo.startsWith('/api/residents/');
-  return `<span class="avatar avatar-photo ${cls}">${esc(initial)}${local ? `<img src="${esc(photo)}" alt="">` : remote ? `<img data-private-photo="${esc(API_BASE + photo)}" alt="">` : ''}</span>`;
+  return `<span class="avatar avatar-photo ${cls}">${esc(initial)}${local || remote ? `<img ${local ? `src="${esc(local)}"` : ''} ${remote ? `data-private-photo="${esc(API_BASE + photo)}"` : ''} alt="">` : ''}</span>`;
 }
 const isAdmin = () => ['owner', 'admin'].includes(user?.role);
 const firstName = () => user?.name.split(/\s+/)[0] || '';
@@ -165,6 +176,7 @@ function toast(message) {
   toast.timer = setTimeout(() => $('#toast').classList.remove('visible'), 6000);
 }
 function clearPhotos() {
+  photoGeneration++;
   photoObserver?.disconnect();
   for (const url of imageURLs.values()) URL.revokeObjectURL(url);
   imageURLs.clear();
@@ -194,6 +206,7 @@ async function loadPhoto(img) {
   if (!img.isConnected || startedPhotos.has(img)) return;
   startedPhotos.add(img);
   const account = user?.id;
+  const photoSerial = photoGeneration;
   const url = img.dataset.privatePhoto;
   try {
     let object = imageURLs.get(url);
@@ -202,7 +215,14 @@ async function loadPhoto(img) {
         const serial = sessionGeneration();
         const loading = request(url.slice((API_BASE + '/api/').length), { blob: true })
           .then((blob) => {
-            if (serial !== sessionGeneration() || account !== user?.id) return null;
+            if (
+              serial !== sessionGeneration() ||
+              account !== user?.id ||
+              photoSerial !== photoGeneration
+            )
+              return null;
+            if (url === API_BASE + user?.photo)
+              void rememberProfilePhoto(account, user.photo, blob);
             const objectURL = URL.createObjectURL(blob);
             imageURLs.set(url, objectURL);
             return objectURL;
@@ -214,10 +234,10 @@ async function loadPhoto(img) {
       }
       object = await imageLoads.get(url);
     }
-    if (!object || account !== user?.id) return;
+    if (!object || account !== user?.id || photoSerial !== photoGeneration) return;
     if (img.isConnected) img.src = object;
   } catch {
-    if (img.isConnected) img.remove();
+    if (img.isConnected && !img.getAttribute('src')) img.remove();
   }
 }
 
@@ -279,6 +299,7 @@ function render() {
   removeExpiredPosts();
   if (authFormBusy()) return;
   const r = route();
+  const displayProfile = user || profilePreview();
   // Native calendars own their confirmation UI. Replacing or refocusing this
   // input during a change (or an in-flight refresh) dismisses that UI on iOS.
   if (
@@ -296,7 +317,7 @@ function render() {
   setTrailAccount(user);
   setMessagingAccount(user, { avatar, loadPhotos, toast, modal, closeModal, openPost: detail });
   $('#app').innerHTML =
-    `<header class="topbar"><a href="#/accueil" class="brand" aria-label="Prémeyzel, accueil"><img src="./assets/icon.svg" alt="" width="42" height="42"><span>Prémeyzel<small>ENTRE VOISINS</small></span></a><div class="header-actions">${user ? `<button class="icon-button feedback-button" data-action="feedback" aria-label="Envoyer un retour" title="Un problème ou une idée ?">${icon('flag')}</button><a class="icon-button messages-link" href="#/messages" data-message-link aria-label="Messages">${icon('chat')}<span class="unread-count" data-message-count hidden></span></a>` : ''}<button class="icon-button" data-action="install" aria-label="Installer l’application">${icon('download')}</button><a href="#/${user ? 'compte' : 'connexion'}" class="profile-button" aria-label="${user ? 'Mon compte · ' + esc(user.name) : 'Se connecter'}">${user ? avatar(user) : `<span class="avatar">${icon('user')}</span>`}<span>${user ? esc(firstName()) : 'Se connecter'}<small>${user ? roleName(user.role) : 'Rejoindre le village'}</small></span>${icon('chevron')}</a></div></header>
+    `<header class="topbar"><a href="#/accueil" class="brand" aria-label="Prémeyzel, accueil"><img src="./assets/icon.svg" alt="" width="42" height="42"><span>Prémeyzel<small>ENTRE VOISINS</small></span></a><div class="header-actions">${user ? `<button class="icon-button feedback-button" data-action="feedback" aria-label="Envoyer un retour" title="Un problème ou une idée ?">${icon('flag')}</button><a class="icon-button messages-link" href="#/messages" data-message-link aria-label="Messages">${icon('chat')}<span class="unread-count" data-message-count hidden></span></a>` : ''}<button class="icon-button" data-action="install" aria-label="Installer l’application">${icon('download')}</button><a href="#/${displayProfile ? 'compte' : 'connexion'}" ${displayProfile ? 'data-action="edit-profile"' : ''} class="profile-button" aria-label="${displayProfile ? 'Mon profil · ' + esc(displayProfile.name) : 'Se connecter'}">${displayProfile ? avatar(displayProfile) : `<span class="avatar">${icon('user')}</span>`}<span>${displayProfile ? esc(displayProfile.name.split(/\s+/)[0]) : 'Se connecter'}<small>${user ? roleName(user.role) : displayProfile ? 'Mon profil' : 'Rejoindre le village'}</small></span>${icon('chevron')}</a></div></header>
  <div class="layout"><aside class="sidebar"><nav aria-label="Navigation principale">${navs.map(([key, i, label]) => `<a href="#/${key}" class="nav-item ${r === key ? 'active' : ''}" ${r === key ? 'aria-current="page"' : ''}>${icon(i)}<span>${label}</span></a>`).join('')}</nav><div class="sidebar-divider"></div>${user ? `<a href="#/compte" class="nav-item ${r === 'compte' ? 'active' : ''}">${icon('user')}Mon compte</a><a href="#/messages" class="nav-item ${r === 'messages' ? 'active' : ''}" data-message-link>${icon('chat')}Messages<span class="unread-count" data-message-count hidden></span></a>` : ''}${isAdmin() ? `<a href="#/admin" class="nav-item ${r === 'admin' ? 'active' : ''}">${icon('shield')}Administration</a>` : ''}<div class="sidebar-note">${icon('leaf')}<h3>Un village.<br>Mille petits liens.</h3><p>Des rencontres, des coups de main et des chemins à partager.</p></div><a class="sidebar-footer" href="./confidentialite.html">Vos données personnelles</a><a class="sidebar-footer" href="./conditions.html">Conditions d’utilisation</a><p class="sidebar-footer">Initiative communautaire indépendante<br>Prémeyzel · Bugey Sud</p></aside>
  <main id="main" tabindex="-1">${authConfig() && !authConfig().accountsEnabled ? '<p class="notice warning" role="status">Aperçu de la prochaine version · les inscriptions ne sont pas encore ouvertes.</p>' : ''}${loadError ? `<div class="notice warning" role="alert"><span>${esc(loadError)}</span><button class="btn secondary" data-action="refresh">Réessayer</button></div>` : ''}${!navigator.onLine ? '<p class="notice">Hors connexion · la connexion et les publications nécessitent Internet.</p>' : ''}${page(r)}</main></div>
  <nav class="mobile-nav" aria-label="Navigation mobile">${navs.map(([key, i, label]) => `<a href="#/${key}" ${r === key ? 'aria-current="page"' : ''}>${icon(i)}<span>${key === 'annonces' ? 'Annonces' : key === 'accueil' ? 'Village' : label}</span></a>`).join('')}</nav>`;
@@ -327,6 +348,8 @@ function page(r) {
   if (r === 'confidentialite') return privacyPage();
   if (r === 'balades')
     return '<div id="trails-app"><p class="notice">Chargement des parcours…</p></div>';
+  if (r === 'compte' && !user && profilePreview())
+    return `${title('MON COIN DU VILLAGE', 'Mon profil', '')}${profilePreviewContent()}`;
   if (['trajets', 'annonces', 'compte', 'admin', 'messages'].includes(r) && !user)
     return loginPage();
   if (r === 'trajets') return tripsPage(...currentTripView());
@@ -405,9 +428,21 @@ function accountPage() {
 function profileSection() {
   return `<section class="activity-section profile-section" aria-labelledby="profile-heading"><div class="section-heading"><div><h2 id="profile-heading">Mon profil</h2></div><button class="btn secondary" data-action="edit-profile">${icon('edit')}Modifier mon profil</button></div><div class="profile-summary">${avatar(user, 'large')}<div><strong>${esc(user.name)}</strong><p>Votre photo est visible par les habitants connectés.</p></div></div><a class="text-link" href="#/messages">${icon('chat')}Retrouver mes messages</a></section>`;
 }
+function profilePreviewContent(waiting = false) {
+  const saved = profilePreview();
+  return `<div class="profile-summary">${avatar(saved, 'large')}<strong>${esc(saved?.name || '')}</strong></div><p role="status">${navigator.onLine ? 'Vérification de votre connexion…' : 'Reconnectez-vous à Internet pour modifier votre profil.'}</p><button class="btn secondary" data-action="edit-profile" ${waiting && navigator.onLine ? 'hidden' : ''}>${waiting ? 'Réessayer' : 'Ouvrir les réglages du profil'}</button>`;
+}
 function profileDialog() {
   ++detailRequest;
   // Use the verified account already in memory; saves still check its revision.
+  if (!user && profilePreview()) {
+    modal('Mon profil', `<div id="pending-profile">${profilePreviewContent(true)}</div>`);
+    if (navigator.onLine) {
+      if (authConfig()) refreshData(false);
+      else initializeResidentSession();
+    }
+    return;
+  }
   if (!user) {
     location.hash = '#/connexion';
     return;
@@ -415,7 +450,7 @@ function profileDialog() {
   profileDraft = { photo: user.photo, busy: false, request: 0 };
   modal(
     'Modifier mon profil',
-    `<form id="profile-form" data-revision="${user.revision}"><label>Prénom et nom<input name="name" autocomplete="name" maxlength="100" value="${esc(user.name)}" aria-describedby="profile-name-help" required></label><p class="field-help" id="profile-name-help">Votre prénom accompagne vos prochaines publications.</p><div class="profile-photo-field"><div id="profile-photo-preview">${avatar(user, 'large')}</div><div><label>Photo de profil (facultative)<input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp"></label><p id="profile-photo-status" class="field-help" role="status">JPEG, PNG ou WebP · 10 Mo maximum. La photo est recadrée au centre.</p><button class="text-link" type="button" data-action="remove-avatar" ${user.photo ? '' : 'hidden'}>Retirer la photo</button></div></div><p class="notice soft">Sans photo, votre initiale s’affiche. Votre photo est visible par les habitants connectés.</p>${formError()}<div class="form-footer"><button class="btn secondary" type="button" data-action="close">Annuler</button><button class="btn primary" type="submit">Enregistrer mon profil</button></div></form>`,
+    `<form id="profile-form" data-revision="${user.revision}"><label>Prénom et nom<input name="name" autocomplete="name" maxlength="100" value="${esc(user.name)}" aria-describedby="profile-name-help" required></label><p class="field-help" id="profile-name-help">Votre prénom accompagne vos prochaines publications.</p><div class="profile-photo-field"><div id="profile-photo-preview">${avatar(user, 'large')}</div><div><label>Photo de profil (facultative)<input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp"></label><p id="profile-photo-status" class="field-help" role="status">JPEG, PNG ou WebP · 10 Mo maximum. La photo est recadrée au centre.</p><button class="text-link" type="button" data-action="remove-avatar" ${user.photo ? '' : 'hidden'}>Retirer la photo</button></div></div><p class="notice soft">Sans photo, votre initiale s’affiche. Votre photo est visible par les habitants connectés.</p><p><a class="text-link" href="#/compte" data-action="close">Tous les réglages de mon compte</a></p>${formError()}<div class="form-footer"><button class="btn secondary" type="button" data-action="close">Annuler</button><button class="btn primary" type="submit">Enregistrer mon profil</button></div></form>`,
   );
 }
 function adminPage() {
@@ -608,6 +643,7 @@ function roleDialog(id) {
 }
 function clearSessionUI() {
   clearFeedbackDraft();
+  clearProfilePreview();
   user = null;
   loadedLists.clear();
   listUpdated.clear();
@@ -658,8 +694,15 @@ function refreshData(redraw = true, force = true) {
       const next = await currentAccount();
       if (serial !== sessionGeneration()) return;
       const previous = user?.id;
-      if (previous !== next?.id) clearSessionUI();
+      const changed = (previous || profilePreview()?.id) !== next?.id;
+      if (changed) clearSessionUI();
       user = next;
+      rememberProfile(user);
+      if (user && $('#pending-profile')) {
+        render();
+        profileDialog();
+      }
+      if (!user && changed) render();
       // Make the account and its photo available before unrelated lists finish.
       if (previous !== user?.id && job.redraw && !hasActiveInput()) render();
       job.date = tripDate;
@@ -706,6 +749,11 @@ function refreshData(redraw = true, force = true) {
           render();
         }
         if (refreshing === job) loadError = error.message;
+        const pending = $('#pending-profile [role="status"]');
+        if (pending) {
+          pending.textContent = error.message;
+          $('#pending-profile button').hidden = false;
+        }
       }
     } finally {
       if (refreshing === job) {
@@ -752,7 +800,10 @@ document.addEventListener('click', async (e) => {
     if (action === 'edit') await compose('', id);
     if (action === 'delete') await removeDialog(id);
     if (action === 'change-role') roleDialog(id);
-    if (action === 'edit-profile') await profileDialog();
+    if (action === 'edit-profile') {
+      e.preventDefault();
+      profileDialog();
+    }
     if (action === 'feedback') openFeedback(user, route(), { modal, refreshInbox });
     if (action === 'contact') {
       b.disabled = true;
@@ -874,6 +925,9 @@ document.addEventListener('submit', async (e) => {
           },
         })
       ).user;
+      clearPhotos();
+      clearProfilePreview();
+      rememberProfile(user);
       finish('Votre profil a été enregistré.');
     }
     if (form.id === 'post-form') {
@@ -1089,11 +1143,21 @@ window.addEventListener('offline', () => {
     toast('Hors connexion. Votre saisie reste ouverte ; reconnectez-vous pour l’envoyer.');
   else render();
 });
+window.addEventListener('storage', (event) => {
+  if (event.key !== 'premeyzel-account-v1' && event.key !== null) return;
+  const id = user?.id || profilePreview()?.id;
+  if (id && !profileSessionMatches(id)) {
+    clearSessionUI();
+    render();
+  }
+});
 let authSubject;
 function handleAuthChange(event, subject) {
   const changed =
     event === 'SIGNED_OUT' ||
-    (event === 'SIGNED_IN' && authSubject !== subject && user?.id !== 'supabase:' + subject);
+    (event === 'SIGNED_IN' &&
+      authSubject !== subject &&
+      (user?.id || profilePreview()?.id) !== 'supabase:' + subject);
   authSubject = subject;
   if (changed) {
     clearSessionUI();
@@ -1116,6 +1180,11 @@ function initializeResidentSession() {
       loading = false;
       authError = error.message;
       loadError = error.message;
+      const pending = $('#pending-profile [role="status"]');
+      if (pending) {
+        pending.textContent = error.message;
+        $('#pending-profile button').hidden = false;
+      }
       if (!hasActiveInput()) render();
     } finally {
       initializingSession = null;

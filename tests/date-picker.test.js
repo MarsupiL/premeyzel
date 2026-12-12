@@ -39,6 +39,7 @@ function fixture() {
     tripDateHelp,
     esc,
     route: () => 'trajets',
+    profilePreview: () => null,
     authFormBusy: () => false,
     // A full render starts by unmounting the current page; it must not run while editing.
     unmountTrails: () => {

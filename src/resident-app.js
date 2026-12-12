@@ -600,6 +600,8 @@ function refreshData(redraw = true) {
       [events, ads, trips, members] = results.map((r, i) =>
         r.status === 'fulfilled' ? r.value : [events, ads, trips, members][i],
       );
+      // Village-local ISO dates sort chronologically, including optional event times.
+      events.sort((a, b) => a.date.localeCompare(b.date));
       if (job.date === tripDate) {
         filteredTrips = results[4].status === 'fulfilled' ? results[4].value : [];
         filteredTripDate = job.date;

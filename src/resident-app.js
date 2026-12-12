@@ -372,7 +372,7 @@ function homePage() {
 }
 function postCard(p) {
   const event = p.kind === 'events';
-  return `<article class="card ${event ? 'event-card' : 'ad-card'}"><button class="card-image" data-action="detail" data-id="${p.id}" aria-label="Voir ${esc(p.title)}">${visual(p, p.kind)}<span class="image-badge">${badge(p.category)}</span></button><div class="card-body">${!event ? `<div class="price">${esc(p.price || 'À convenir')}</div>` : ''}<h3><button class="title-button" data-action="detail" data-id="${p.id}">${esc(p.title)}</button></h3>${event ? `<p class="meta">${icon('calendar')}${dateText(p.date)} · ${p.date.includes('T') ? esc(p.date.split('T')[1]) : 'Horaire à préciser'}</p>` : `<p class="ad-excerpt">${esc(p.description)}</p>`}<p class="meta">${icon('pin')}${esc(p.location)}</p><div class="card-footer"><span class="author">${esc(p.authorName || 'Un habitant')}${p.mine ? ' · Vous' : ''}</span>${event ? `<span class="availability">${p.capacity ? Math.max(0, p.capacity - p.used) + ' places libres' : 'Ouvert à tous'}</span>` : canManage(p) ? badge('Gérer', 'plain') : ''}</div></div></article>`;
+  return `<article class="card ${event ? 'event-card' : 'ad-card'}"><button class="card-image" data-action="detail" data-id="${p.id}" aria-label="Voir ${esc(p.title)}">${visual(p, p.kind)}<span class="image-badge">${badge(p.category)}</span></button><div class="card-body">${!event && p.category !== 'À donner' ? `<div class="price">${esc(p.price || 'À convenir')}</div>` : ''}<h3><button class="title-button" data-action="detail" data-id="${p.id}">${esc(p.title)}</button></h3>${event ? `<p class="meta">${icon('calendar')}${dateText(p.date)} · ${p.date.includes('T') ? esc(p.date.split('T')[1]) : 'Horaire à préciser'}</p>` : `<p class="ad-excerpt">${esc(p.description)}</p>`}<p class="meta">${icon('pin')}${esc(p.location)}</p><div class="card-footer"><span class="author">${esc(p.authorName || 'Un habitant')}${p.mine ? ' · Vous' : ''}</span>${event ? `<span class="availability">${p.capacity ? Math.max(0, p.capacity - p.used) + ' places libres' : 'Ouvert à tous'}</span>` : canManage(p) ? badge('Gérer', 'plain') : ''}</div></div></article>`;
 }
 function listResults(kind) {
   const source = kind === 'events' ? events : ads,
@@ -485,7 +485,7 @@ async function detail(id, expectedHash = '') {
     );
     return;
   }
-  let extra;
+  let extra = '';
   if (p.kind === 'events') {
     extra = `<div class="detail-facts"><span>${icon('calendar')}${dateText(p.date)} · ${p.date.split('T')[1] || 'Horaire à préciser'}</span><span>${icon('users')}${p.used}${p.capacity ? ' / ' + p.capacity : ''} personnes inscrites</span></div>`;
     if (p.participants)
@@ -496,7 +496,8 @@ async function detail(id, expectedHash = '') {
       extra += `<form id="registration-form" data-id="${p.id}" class="booking-box"><h3>On vous garde une place ?</h3><p>Si les places manquent, votre groupe rejoint la liste d’attente.</p><div class="inline-form"><label>Nombre de personnes<input type="number" name="count" value="1" min="1" max="${Math.min(p.capacity || 50, 50)}" required></label><button class="btn primary" type="submit">M’inscrire</button></div>${formError()}</form>`;
     else
       extra += `<a class="btn primary" href="#/connexion?next=${encodeURIComponent('#/evenements?event=' + p.id)}">Me connecter pour participer</a>`;
-  } else extra = `<p class="detail-price">${esc(p.price || 'À convenir')}</p>`;
+  } else if (p.category !== 'À donner')
+    extra = `<p class="detail-price">${esc(p.price || 'À convenir')}</p>`;
   modal(
     esc(p.title),
     `<div class="detail-art">${visual(p, p.kind)}</div><div class="detail-top">${badge(p.category)}<span class="author">${esc(p.authorName || 'Un habitant')}</span></div><p class="detail-description">${esc(p.description)}</p><p class="meta">${icon('pin')}${esc(p.location)}</p>${p.contact ? `<section class="booking-box"><h3>Pour prendre contact</h3><p class="contact-text">${esc(p.contact)}</p></section>` : ''}${extra}${p.canContact ? `<button class="btn primary" data-action="contact" data-id="${p.id}">${icon('chat')}Contacter ${esc(p.authorName || 'l’auteur')}</button>` : ''}${canManage(p) ? `<div class="management"><button class="text-link" data-action="edit" data-id="${p.id}">${icon('edit')}Modifier</button><button class="text-link danger" data-action="delete" data-id="${p.id}">${icon('trash')}Supprimer</button></div>` : ''}`,
